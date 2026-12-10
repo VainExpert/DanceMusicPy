@@ -1,3 +1,5 @@
+"""Shared date, scoring, and batching utilities for recommendation jobs."""
+
 from __future__ import annotations
 
 import os
@@ -21,11 +23,15 @@ BERLIN = ZoneInfo(os.getenv("TZ", "Europe/Berlin"))
 
 @dataclass(frozen=True)
 class YearMonth:
+    """Small immutable value object for calendar-month calculations."""
+
     year: int
     month: int
 
 
 def prev_month(ym: YearMonth) -> YearMonth:
+    """Return the calendar month immediately before ``ym``."""
+
     if ym.month == 1:
         return YearMonth(ym.year - 1, 12)
     return YearMonth(ym.year, ym.month - 1)
@@ -52,6 +58,8 @@ def parse_year_month(s: str) -> YearMonth:
 
 
 def iso_year_week(d: date) -> Tuple[int, int]:
+    """Return the ISO year and week for a date as plain integers."""
+
     iso = d.isocalendar()
     return int(iso.year), int(iso.week)
 
@@ -175,10 +183,14 @@ def parse_months_spec(spec: str) -> List[int]:
 
 
 def is_tag_applicable_for_date(tag_season_spec: str, d: date) -> bool:
+    """Check whether a tag's season specification includes the given date."""
+
     months = parse_months_spec(tag_season_spec)
     return d.month in months
 
 
 def chunked(seq: Sequence[int], size: int) -> Iterable[Sequence[int]]:
+    """Yield fixed-size slices so large Prisma ``in`` queries stay manageable."""
+
     for i in range(0, len(seq), size):
         yield seq[i : i + size]

@@ -10,6 +10,8 @@ import matplotlib.pyplot as plt
 from wordcloud import WordCloud, ImageColorGenerator
 
 def MusicUIBG():
+    """Generate the prototype's note-shaped wordcloud background image."""
+
     #Words to Use
     text = "Music Samba Salsa ChaChaCha Tango Walzer PasoDoble Jive Dance Tanz Musik Paartanz Solotanz HipHop Breakdance Merengue Menuett Polka Rock'n'Roll Rumba Sirtaki SquareDance Stepptanz Swing Latino Klassik Zumba Polonaise Mambo LineDance Limbo LangsamerWalzer WienerWalzer Lambada Hula Foxtrott Discofox Blues BoogieWoogie Charleston Disco Ball Let'sDance Noten Instrumente Band LiveMusik Solotanz Gruppentanz Jury Feier Anlass Tanzschuhe Kleid Anzug"
 

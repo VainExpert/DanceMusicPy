@@ -1,0 +1,124 @@
+name: dancemusic
+x-app: &app
+  image: dancemusic-api:${RELEASE_TAG:-local}
+  build:
+    context: ..
+  networks: [private, public]
+  init: true
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: '3'}
+services:
+  proxy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443', '443:443/udp']
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [private, public]
+    depends_on:
+      api: {condition: service_healthy}
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  api:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${API_DATABASE_URL:?Set API_DATABASE_URL}
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
+      APP_LINK: ${APP_LINK:-dancemusic://account}
+      ACCESS_MINUTES: ${ACCESS_MINUTES:-15}
+      REFRESH_DAYS: ${REFRESH_DAYS:-30}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-30}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?Set MAIL_FROM}
+      SHAZAM_KEY_FILE: ${SHAZAM_KEY_FILE:-/run/secrets/shazam.p8}
+      SHAZAM_KEY_ID: ${SHAZAM_KEY_ID:-}
+      SHAZAM_TEAM_ID: ${SHAZAM_TEAM_ID:-}
+      TZ: Europe/Berlin
+    volumes:
+      - ./secrets/shazam.p8:/run/secrets/shazam.p8:ro
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 20s
+      timeout: 7s
+      retries: 3
+    cpus: '1.0'
+    mem_limit: 512m
+  mysql:
+    image: mysql:8.4.13
+    profiles: [localdb]
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      MYSQL_DATABASE: dancemusic
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./secrets/mysql_root_password:/run/secrets/mysql_root_password:ro
+    networks: [private]
+    healthcheck:
+      test: [CMD, mysqladmin, ping, --silent]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    mem_limit: 2g
+  migrate:
+    <<: *app
+    profiles: [ops]
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL}
+    command: [prisma, migrate, deploy, --schema, schema.prisma]
+    mem_limit: 512m
+  jobs:
+    <<: *app
+    profiles: [ops]
+    environment:
+      DATABASE_URL: ${JOBS_DATABASE_URL:?Set JOBS_DATABASE_URL}
+      JOB_OUTPUT_DIR: /outputs/jobs
+      IMPLICIT_WINDOW_DAYS: ${IMPLICIT_WINDOW_DAYS:-90}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-30}
+      CLICK_WEIGHT: ${CLICK_WEIGHT:-1}
+      RECOGNIZED_WEIGHT: ${RECOGNIZED_WEIGHT:-3}
+      COMMUNITY_PRIOR_VOTES: ${COMMUNITY_PRIOR_VOTES:-10}
+      JOB_DEADLINE_SECONDS: ${JOB_DEADLINE_SECONDS:-1800}
+      TZ: Europe/Berlin
+    volumes:
+      - job_outputs:/outputs
+    command: [python, -m, helpers.run_job, status]
+    cpus: '0.5'
+    mem_limit: 768m
+  maintenance:
+    profiles: [maintenance]
+    image: dancemusic-maintenance:${RELEASE_TAG:-local}
+    build:
+      context: ${MUSIC_AGENT_DIR:?Set MUSIC_AGENT_DIR}/multi-agents-system
+    env_file: ${WORKER_ENV_FILE:-./secrets/worker.env}
+    working_dir: /app
+    command: [python, src/run_incremental_maintenance.py, --limit, '50', --output-dir, /outputs/maintenance]
+    volumes:
+      - ${ENRICHMENT_OUTPUT_DIR:?Set ENRICHMENT_OUTPUT_DIR}:/outputs
+    networks: [private, public]
+    cpus: '0.5'
+    mem_limit: 1g
+networks:
+  public: {}
+  private:
+    internal: true
+    ipam:
+      config: [{subnet: 172.30.0.0/24}]
+volumes:
+  mysql_data: {}
+  caddy_data: {}
+  caddy_config: {}
+  job_outputs: {}

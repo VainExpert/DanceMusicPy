@@ -1,4 +1,6 @@
 
+"""Tkinter prototype for identifying a song and showing matching dances."""
+
 from tkinter import *
 import time
 
@@ -9,7 +11,7 @@ import sounddevice as sd
 import soundfile as sf
 
 from bs4 import BeautifulSoup
-import requests
+import httpx
 
 from helpers.MusicBG import *
 from PIL import Image
@@ -17,6 +19,35 @@ from PIL import Image
 samplerate = 44100  # Hertz
 duration = 12  # seconds
 filename = 'recorded.wav'
+
+TANZMUSIK_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Accept-Encoding": "gzip, deflate",
+    "Upgrade-Insecure-Requests": "1",
+}
+
+def FetchTanzmusik(url, attempts=6):
+    """Fetch a Tanzmusik page with retries for transient network failures."""
+
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return httpx.get(
+                url,
+                headers=TANZMUSIK_HEADERS,
+                timeout=httpx.Timeout(90.0, connect=30.0),
+                follow_redirects=True,
+                verify=False,
+                trust_env=False,
+            )
+        except (httpx.TimeoutException, httpx.TransportError) as e:
+            last_error = e
+            if attempt == attempts:
+                break
+            time.sleep(min(3 * attempt, 30))
+    raise RuntimeError(f"Tanzmusik request failed after {attempts} attempts: {url}") from last_error
 
 #Define Window
 window = Tk()
@@ -46,6 +77,7 @@ InfoText = BackGroundCanvas.create_text(225, 150, font=('calibri', 15, 'bold'), 
 
 
 def handleInputBtt():
+    """Handle manual artist/title lookup from the entry fields."""
 
     BackGroundCanvas.itemconfigure(WelcomeText, text="Programm arbeitet")
     window.update_idletasks()
@@ -58,6 +90,7 @@ def handleInputBtt():
     InputMain(information)
 
 def handleRecordBtt():
+    """Handle audio recording lookup from the microphone button."""
 
     BackGroundCanvas.itemconfigure(WelcomeText, text="Programm arbeitet")
     window.update_idletasks()
@@ -67,6 +100,7 @@ def handleRecordBtt():
     loop.close()
 
 def ChangeInfoText(output, number):
+    """Update the status text, optionally animating with trailing dots."""
     
     if number == 0:
         BackGroundCanvas.itemconfigure(InfoText, text=output)
@@ -83,6 +117,7 @@ def ChangeInfoText(output, number):
 
 
 def ReformatData(information):
+    """Format title and artist strings back into display-friendly title case."""
     
     title = information[0].replace("-", " ").title()
     artist = information[1].replace("-", " ").title()
@@ -90,6 +125,7 @@ def ReformatData(information):
     return title, artist
     
 def FormatData(information):
+    """Convert artist/title input into Tanzmusik URL slug fragments."""
     
     title = information[0].replace(" ", "-").lower()
     artist = information[1].replace(" ", "-").lower()
@@ -97,6 +133,7 @@ def FormatData(information):
     return title, artist
 
 def FormatDances(dances, rating):
+    """Render dance names and ratings into a multiline result string."""
 
     danceString = ""
     for i in range(len(dances)):
@@ -112,10 +149,11 @@ def FormatDances(dances, rating):
 
 
 def GetDances(artist, title):
+    """Look up the Tanzmusik song page and parse recommended dances."""
 
     url = "https://www.tanzmusik-online.de/music/{}/title/{}".format(artist, title)
 
-    page = requests.get(url)
+    page = FetchTanzmusik(url)
 
     if page.status_code == 200:
         content = page.content
@@ -150,12 +188,14 @@ def GetDances(artist, title):
 
 
 async def recordAudio():
+    """Record a short microphone sample to the configured WAV file."""
 
     mydata = sd.rec(int(samplerate * duration), samplerate=samplerate,
                 channels=2, blocking=True)
     sf.write(filename, mydata, samplerate)
 
 async def recognize_song():
+    """Ask Shazam to identify the recorded sample."""
 
     shazam = Shazam()
     out = await shazam.recognize_song(filename)
@@ -170,6 +210,7 @@ async def recognize_song():
 
 
 async def RecordMain():
+    """Record audio, recognize the song, and feed it into the lookup flow."""
 
     ChangeInfoText("Aufnahme", 3)
     await recordAudio()
@@ -183,6 +224,7 @@ async def RecordMain():
 
 
 def InputMain(information):
+    """Run the artist/title lookup and render the final dance suggestions."""
 
     ChangeInfoText("Analysiere", 3)
     title, artist = FormatData(information)

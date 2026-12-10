@@ -1,0 +1,15 @@
+{
+  "id": 42,
+  "title": "A Song (Live)",
+  "artist": {"id": 7, "name": "Beyoncé / AC.DC"},
+  "album": {"title": "A Catalog Album"},
+  "releaseDate": "2020-05",
+  "releaseDatePrecision": "month",
+  "genre": null,
+  "imageUrl": null,
+  "links": {"spotify": null, "appleMusic": null, "youtube": null},
+  "expertChecked": false,
+  "feedback": {"scoreSum": 2, "votes": 4, "average": 0.5},
+  "dances": [{"danceId": 3, "name": "Rumba", "rating": 8}],
+  "tags": [{"key": "Winter", "type": "Seasonal"}]
+}

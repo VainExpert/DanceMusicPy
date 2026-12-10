@@ -1,0 +1,177 @@
+{
+  "version": "2026-11-12.1",
+  "updatedAt": "12. November 2026",
+  "appName": "Music 2 Dance 2",
+  "publicUrl": "https://dancesongs.vain-software.de",
+  "operatorName": "Tom Böhlke-Maier",
+  "address": "Ferdinand-Jost-Straße 51\n04299 Leipzig\nDeutschland",
+  "email": "dancemusic.helper@gmail.com",
+  "documents": [
+    {
+      "id": "imprint",
+      "title": "Impressum",
+      "sections": [
+        {
+          "heading": "Anbieter und Kontakt",
+          "text": "Tom Böhlke-Maier\nFerdinand-Jost-Straße 51\n04299 Leipzig\nDeutschland\n\nE-Mail: dancemusic.helper@gmail.com",
+          "links": [
+            {
+              "label": "E-Mail schreiben",
+              "url": "mailto:dancemusic.helper@gmail.com"
+            }
+          ]
+        },
+        {
+          "heading": "Dieses Angebot",
+          "text": "Music 2 Dance 2 ist eine kostenlose App zur Musikerkennung und zum Entdecken passender Tänze und Musiktitel. Der oben genannte Anbieter ist auch für die eigenen Inhalte der App verantwortlich. Fragen, Hinweise zu Inhalten und Beschwerden kannst du an die genannte E-Mail-Adresse richten.",
+          "links": []
+        }
+      ]
+    },
+    {
+      "id": "privacy",
+      "title": "Datenschutzerklärung",
+      "sections": [
+        {
+          "heading": "1. Verantwortlicher und Geltungsbereich",
+          "text": "Verantwortlich für die nachfolgend beschriebene Verarbeitung durch Music 2 Dance 2 ist:\n\nTom Böhlke-Maier\nFerdinand-Jost-Straße 51\n04299 Leipzig\nDeutschland\nE-Mail: dancemusic.helper@gmail.com\n\nDiese Erklärung beschreibt die App, das zugehörige DanceMusic-Backend und die Projektwebsite dancesongs.vain-software.de. Für eigenständige Dienste von Apple, Google, Musikplattformen und App-Stores gelten zusätzlich deren Datenschutzinformationen.",
+          "links": []
+        },
+        {
+          "heading": "2. Gastnutzung, Verbindungen und Hosting",
+          "text": "Du kannst Musik erkennen und den Katalog, Tänze, monatliche Charts, wöchentliche Kategorien, zufällige Vorschläge und saisonale Auswahlen ohne Konto nutzen. Dabei wird kein Gastkonto und kein kontobezogener Hörverlauf angelegt.\n\nBeim Abruf von Daten werden insbesondere deine IP-Adresse, der Anfragezeitpunkt, die angefragte Funktion und technische Verbindungsdaten verarbeitet. Anwendungsprotokolle erfassen Anfragekennungen, Status und Bearbeitungsdauer. Dies dient der Auslieferung der angeforderten Inhalte sowie der Fehlerbehebung und Abwehr missbräuchlicher Zugriffe.\n\nUnser Backend und seine Datenbank werden auf einer Oracle Cloud Infrastructure-Instanz in Frankfurt am Main, Deutschland, betrieben. Oracle ist dabei Empfänger von Daten, soweit dies für das Hosting erforderlich ist.\n\nRechtsgrundlagen sind Art. 6 Abs. 1 Buchst. b DSGVO für die Bereitstellung der von dir angeforderten Funktionen und Art. 6 Abs. 1 Buchst. f DSGVO für den sicheren, zuverlässigen Betrieb. Unser berechtigtes Interesse ist die Verfügbarkeit und Sicherheit des Dienstes.",
+          "links": [
+            {
+              "label": "Datenschutz bei Oracle",
+              "url": "https://www.oracle.com/legal/privacy/services-privacy-policy/"
+            }
+          ]
+        },
+        {
+          "heading": "3. Mikrofon und Musikerkennung mit ShazamKit",
+          "text": "Die Musikerkennung beginnt, wenn du sie in der App startest und den Mikrofonzugriff erlaubst. ShazamKit von Apple verarbeitet das Mikrofonsignal auf deinem Gerät und erstellt eine akustische Signatur zum Abgleich mit dem Shazam-Katalog. Dabei werden die Signatur und technische Verbindungsdaten an den Erkennungsdienst übermittelt. Nach Apples Beschreibung wird das Audiosignal nicht an Apple übertragen und lässt sich aus der Signatur nicht wiederherstellen.\n\nDie App speichert keine Audiodatei und überträgt keine Mikrofonaufnahme an unser Backend. Du kannst die Erkennung abbrechen und die Mikrofonfreigabe in den Geräteeinstellungen entziehen. Ohne Mikrofonfreigabe bleibt das Stöbern im Katalog möglich.\n\nFür den Abgleich in unserer Tanzmusikdatenbank sendet die App den erkannten Interpreten und Titel sowie, falls vorhanden, Shazam-ID und ISRC an unser Backend. Auf Android ruft sie außerdem einen kurzlebigen technischen Zugangsschlüssel für ShazamKit ab.\n\nRechtsgrundlage für unsere Verarbeitung ist Art. 6 Abs. 1 Buchst. b DSGVO zur Ausführung deiner Erkennungsanfrage. Die technische Mikrofonfreigabe ersetzt keine allgemeine Einwilligung in andere Datenverarbeitungen. Apple verarbeitet Daten im Rahmen seines Erkennungsdienstes nach den eigenen Datenschutzinformationen.",
+          "links": [
+            {
+              "label": "ShazamKit und Datenschutz",
+              "url": "https://developer.apple.com/shazamkit/"
+            },
+            {
+              "label": "Apple-Datenschutzrichtlinie",
+              "url": "https://www.apple.com/legal/privacy/de-ww/"
+            }
+          ]
+        },
+        {
+          "heading": "4. Freiwilliges Konto und Anmeldung",
+          "text": "Wenn du ein Konto anlegst, verarbeiten wir deine E-Mail-Adresse, einen Passwort-Hash, eine interne Kontokennung, den Bestätigungsstatus, Erstellungszeitpunkte und Anmeldedaten zur Sitzungsverwaltung. Für neue Konten halten wir außerdem die Version der bei der Registrierung akzeptierten Nutzungsbedingungen, den serverseitigen Zeitpunkt der Zustimmung und die dabei bereitgestellte Version der Datenschutzerklärung fest. Damit dokumentieren wir den Nutzungsvertrag; eine Einwilligung in optionale Verarbeitungen wird dadurch nicht erteilt. Dein Passwort wird zur Anmeldung verschlüsselt übertragen und serverseitig als Hash gespeichert.\n\nFür die E-Mail-Bestätigung und das Zurücksetzen eines Passworts versenden wir angeforderte Nachrichten mit zeitlich begrenzten Bestätigungslinks. Dabei verarbeiten die beteiligten E-Mail-Dienste die Empfängeradresse, den Nachrichteninhalt und Zustelldaten.\n\nAuf deinem Gerät wird ein Sitzungsschlüssel im geschützten Systemspeicher abgelegt, damit du angemeldet bleiben kannst. Beim Abmelden wird dieser lokale Schlüssel entfernt. Die dafür erforderlichen Speicherzugriffe dienen dem von dir gewünschten Anmeldedienst (§ 25 Abs. 2 Nr. 2 TDDDG). Rechtsgrundlage der Kontoverwaltung ist Art. 6 Abs. 1 Buchst. b DSGVO. Die Angaben sind für ein Konto erforderlich; ohne Konto kannst du die Gastfunktionen weiter nutzen.",
+          "links": []
+        },
+        {
+          "heading": "5. Einstellungen, Verlauf und Bewertungen",
+          "text": "Im Konto speichern wir die von dir gewählten Tänze und Musikgenres, Sprache, Erkennungsdauer sowie Einstellungen für Verlauf und Empfehlungen. Bewertungen von Titeln werden deinem Konto zugeordnet. Öffentlich angezeigt werden zusammengefasste Bewertungswerte und Charts, keine Liste deiner persönlichen Bewertungen.\n\nNeue Konten erfassen zunächst keinen Klick- oder Erkennungsverlauf. Erst wenn du unter „Account & preferences“ die Option „Save clicks and recognized songs“ einschaltest, speichern wir absichtliche Titel- und Linkklicks sowie erfolgreich dem Katalog zugeordnete Erkennungen mit Titelkennung, Zeitpunkt, Art der Aktion und Herkunft innerhalb der App. Bloßes Anzeigen einer Karte erzeugt keinen Verlaufseintrag. Gastaktivitäten werden bei einer späteren Anmeldung nicht als Verlauf hochgeladen.\n\nAusschalten dieser Option beendet neue Verlaufseinträge. Bereits gespeicherte Einträge kannst du mit „Clear history“ entfernen; Bewertungen kannst du mit „Remove vote“ zurücknehmen. Die Bereitstellung dieser von dir gewählten Konto-, Verlaufs- und Bewertungsfunktionen beruht auf Art. 6 Abs. 1 Buchst. b DSGVO. Für zusammengefasste Community-Charts ist Art. 6 Abs. 1 Buchst. f DSGVO die Grundlage; unser Interesse ist eine nützliche Übersicht der gemeinsam bewerteten Tanzmusik.",
+          "links": []
+        },
+        {
+          "heading": "6. Persönliche Empfehlungen",
+          "text": "Wenn persönliche Empfehlungen eingeschaltet sind, erstellt der Server eine Musikauswahl anhand deiner Einstellungen und Bewertungen sowie, bei eingeschaltetem Verlauf, deiner gespeicherten Klicks und Erkennungen. Dies ist eine automatisierte Auswertung deiner Musikinteressen (Profiling). Abgewertete Titel werden bei der persönlichen Auswahl ausgeschlossen. Die Auswahl wird regelmäßig aktualisiert. Daraus entstehen keine rechtlichen oder ähnlich erheblichen Auswirkungen im Sinne von Art. 22 DSGVO.\n\nRechtsgrundlage ist Art. 6 Abs. 1 Buchst. f DSGVO. Unser berechtigtes Interesse ist, dir eine zu deinen Musikinteressen passende Auswahl anzubieten. Du kannst der Personalisierung jederzeit über „Personal recommendations“ in „Account & preferences“ widersprechen und stattdessen die allgemeinen Vorschläge nutzen. Das Löschen des Verlaufs verwirft die daraus abgeleiteten persönlichen Vorschläge; ausdrücklich gewählte Vorlieben und Bewertungen bleiben bis zu ihrer Änderung oder Löschung bestehen.",
+          "links": []
+        },
+        {
+          "heading": "7. Coverbilder und externe Musikdienste",
+          "text": "Songkarten laden verfügbare Coverbilder unmittelbar von den im Katalog hinterlegten Bildservern. Bereits beim Anzeigen kann der jeweilige Bildanbieter deine IP-Adresse, den Zeitpunkt und technische Abrufdaten erhalten. Die Anbieter richten sich nach dem jeweiligen Katalogeintrag. Rechtsgrundlage für die Einbindung ist Art. 6 Abs. 1 Buchst. f DSGVO; unser Interesse ist die anschauliche Darstellung und Wiedererkennung von Musiktiteln.\n\nLinks etwa zu Spotify, Apple Music oder YouTube öffnen sich erst nach deinem Antippen in einer externen App oder im Browser. Dort verarbeitet der jeweilige Anbieter Daten nach seinen eigenen Bedingungen, gegebenenfalls auch über ein dort angemeldetes Konto. Die App bettet keinen Musikplayer dieser Dienste ein.",
+          "links": []
+        },
+        {
+          "heading": "8. Kontakt und Problemberichte",
+          "text": "„Report a problem“ öffnet mit deinem optionalen Namen und deiner Beschreibung ein E-Mail-Programm auf deinem Gerät. Erst wenn du die Nachricht dort selbst versendest, wird sie an uns geschickt. Wir verarbeiten die Absenderadresse, den Nachrichteninhalt und Zustelldaten, um die Anfrage zu bearbeiten. Bitte sende nur die dafür erforderlichen Informationen.\n\nDie derzeitige Kontaktadresse dancemusic.helper@gmail.com wird bei Google (Gmail) geführt. Auch dein eigener E-Mail-Anbieter und beteiligte Zustelldienste verarbeiten die Nachricht. Rechtsgrundlage ist Art. 6 Abs. 1 Buchst. b DSGVO bei Anfragen zu deiner Nutzung des Dienstes und im Übrigen Art. 6 Abs. 1 Buchst. f DSGVO; unser Interesse ist die Bearbeitung von Anfragen und die Behebung gemeldeter Probleme.",
+          "links": [
+            {
+              "label": "Google-Datenschutzerklärung",
+              "url": "https://policies.google.com/privacy?hl=de"
+            }
+          ]
+        },
+        {
+          "heading": "9. Empfänger und internationale Verarbeitung",
+          "text": "Daten erhalten der Anbieter und die für die jeweilige Funktion beteiligten Hosting-, Erkennungs-, Bild- und E-Mail-Dienste. An Behörden oder andere Berechtigte geben wir personenbezogene Daten nur weiter, soweit eine gesetzliche Pflicht oder eine andere anwendbare Rechtsgrundlage dies verlangt oder erlaubt.\n\nDer Standort unseres Backends und seiner Datenbank ist Deutschland. Bei Apple/ShazamKit, Google/Gmail, externen Bildservern und von dir geöffneten Musikdiensten ist auch eine Verarbeitung außerhalb Deutschlands und des Europäischen Wirtschaftsraums möglich. Apple nennt für Daten aus dem EWR Apple Distribution International Limited in Irland als Verantwortliche und verweist für internationale Übermittlungen auf EU-Standardvertragsklauseln. Google erläutert seine Übermittlungsgrundlagen ebenfalls in seinen Datenschutzinformationen. Dort findest du Informationen zu den jeweiligen Garantien und Kontaktmöglichkeiten für eine Kopie. Die Verarbeitung durch diese eigenständigen Anbieter richtet sich nach deren Informationen.\n\nDie App enthält derzeit keine Werbe-SDKs und keine Dienste zur appübergreifenden Nutzungsverfolgung.",
+          "links": []
+        },
+        {
+          "heading": "10. Speicherdauer und Löschung",
+          "text": "Konto-, Einstellungs- und Bewertungsdaten speichern wir bis zur Löschung deines Kontos, soweit du sie nicht vorher änderst oder entfernst. Verlaufseinträge und technische Protokolle werden nach 30 Tagen gelöscht. Sicherungskopien werden spätestens 30 Tage nach ihrer Erstellung gelöscht oder überschrieben.\n\nSitzungsschlüssel sind zeitlich begrenzt gültig und werden bei Abmeldung oder Kontolöschung widerrufen. Kontaktanfragen bewahren wir auf, solange dies für ihre Bearbeitung und erforderliche Rückfragen notwendig ist.\n\nUnter „Account & preferences“ kannst du deinen Verlauf löschen, Bewertungen entfernen und dein Konto über „Delete account“ löschen. Die Kontolöschung entfernt auch zugehörige Sitzungen, Einstellungen, Verlauf und aktuelle Bewertungen. Bereits veröffentlichte Charts ohne Personenbezug können bestehen bleiben. In Sicherungskopien können gelöschte Daten bis zum Ablauf der genannten Sicherungsfrist enthalten sein; sie werden nicht für die laufende Nutzung verarbeitet. Das Deinstallieren der App löscht ein Serverkonto nicht. Gesetzliche Aufbewahrungspflichten oder die erforderliche Sicherung konkreter Rechtsansprüche können eine begrenzte längere Aufbewahrung der jeweils betroffenen Daten erfordern.",
+          "links": []
+        },
+        {
+          "heading": "11. Deine Datenschutzrechte",
+          "text": "Du hast nach Maßgabe der gesetzlichen Voraussetzungen das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20). Du kannst dich dazu an dancemusic.helper@gmail.com wenden.\n\nSoweit eine Verarbeitung auf Art. 6 Abs. 1 Buchst. f DSGVO beruht, kannst du aus Gründen deiner besonderen Situation nach Art. 21 DSGVO widersprechen. Wir beenden die Verarbeitung dann, soweit keine gesetzlich vorrangigen Gründe bestehen. Eine gegebenenfalls gesondert erteilte Einwilligung kannst du jederzeit mit Wirkung für die Zukunft widerrufen; die Rechtmäßigkeit der bisherigen Verarbeitung bleibt davon unberührt.\n\nDu kannst dich außerdem bei einer Datenschutzaufsichtsbehörde beschweren (Art. 77 DSGVO), insbesondere an deinem Aufenthaltsort, Arbeitsplatz oder am Ort des vermuteten Verstoßes. Für den Sitz des Anbieters ist die Sächsische Datenschutz- und Transparenzbeauftragte zuständig.",
+          "links": [
+            {
+              "label": "Kontakt zur sächsischen Datenschutzaufsicht",
+              "url": "https://www.datenschutz.sachsen.de/kontakt.html"
+            },
+            {
+              "label": "Datenschutzanfrage per E-Mail",
+              "url": "mailto:dancemusic.helper@gmail.com"
+            }
+          ]
+        },
+        {
+          "heading": "12. Projektwebsite",
+          "text": "Die Website dancesongs.vain-software.de stellt Informationen zur App, diese Rechtstexte und Hinweise zur Kontolöschung öffentlich bereit. Beim Abruf werden die für die Auslieferung erforderlichen Verbindungsdaten, insbesondere deine IP-Adresse, verarbeitet. Fehlerprotokolle dienen der Sicherheit und Fehlerbehebung und unterliegen der oben genannten 30-Tage-Frist. Der Webauftritt setzt keine Analyse- oder Werbedienste, Tracking-Cookies oder extern geladenen Schriftarten ein. Bilder und Gestaltungselemente werden vom eigenen Webserver geladen. Externe Angebote werden erst über von dir gewählte Links geöffnet. Rechtsgrundlagen sind Art. 6 Abs. 1 Buchst. b DSGVO für angeforderte Inhalte und Art. 6 Abs. 1 Buchst. f DSGVO für den sicheren Betrieb; unser berechtigtes Interesse ist die zuverlässige Bereitstellung der Projektinformationen.",
+          "links": []
+        }
+      ]
+    },
+    {
+      "id": "terms",
+      "title": "Nutzungsbedingungen",
+      "sections": [
+        {
+          "heading": "1. Anbieter und kostenloses Angebot",
+          "text": "Music 2 Dance 2 wird von Tom Böhlke-Maier, Ferdinand-Jost-Straße 51\n04299 Leipzig\nDeutschland, angeboten. Kontakt: dancemusic.helper@gmail.com. Diese Bedingungen beschreiben die Nutzung der App und des zugehörigen DanceMusic-Dienstes. Vor der Registrierung kannst du diese Bedingungen lesen und speichern. Du legst ein Konto an, indem du den Nutzungsbedingungen ausdrücklich zustimmst und die Registrierung absendest. Die Datenschutzerklärung wird dir dabei als Information bereitgestellt; eine pauschale Einwilligung in Datenverarbeitungen ist damit nicht verbunden. Die Gastfunktionen bleiben ohne Registrierung verfügbar.\n\nDie App ist kostenlos. Derzeit gibt es keine kostenpflichtigen App-Funktionen, In-App-Käufe oder Abonnements. Kosten für deine Internetverbindung oder gesondert gewählte Angebote externer Musikdienste können nach deren Bedingungen entstehen. Aus der Nutzung dieser App entsteht kein Abonnement bei einem externen Musikdienst.",
+          "links": []
+        },
+        {
+          "heading": "2. Funktionen und technische Voraussetzungen",
+          "text": "Die App erkennt Musik über ShazamKit und sucht dazu passende Tänze und Metadaten im DanceMusic-Katalog. Außerdem kannst du Tänze, Charts und verschiedene Musikauswahlen entdecken. Ein freiwilliges Konto ermöglicht gespeicherte Einstellungen, Bewertungen, einen optionalen Verlauf und persönliche Empfehlungen.\n\nFür Serverfunktionen benötigst du eine Internetverbindung. Die Musikerkennung benötigt ein unterstütztes Android- oder iOS-Gerät, Mikrofonfreigabe und die Verfügbarkeit des Erkennungsdienstes. Nicht jeder Titel wird erkannt oder ist bereits im Tanzmusikkatalog enthalten. Tanzzuordnungen, Bewertungen und Empfehlungen dienen der Orientierung und können unvollständig oder fehlerhaft sein. Gesetzliche Mängelrechte bleiben unberührt.",
+          "links": []
+        },
+        {
+          "heading": "3. Gastnutzung und Konto",
+          "text": "Du kannst die Gastfunktionen ohne Registrierung nutzen. Für ein Konto benötigst du eine erreichbare eigene E-Mail-Adresse, deren Bestätigung und ein Passwort. Halte deine Zugangsdaten vertraulich und nutze keine Konten anderer Personen ohne deren Berechtigung. Informiere uns, wenn du einen missbräuchlichen Zugriff auf dein Konto vermutest.\n\nPersonen, die nach dem für sie geltenden Recht nicht selbst wirksam einen Nutzungsvertrag schließen können, benötigen die erforderliche Zustimmung ihrer gesetzlichen Vertretung.",
+          "links": []
+        },
+        {
+          "heading": "4. Zulässige Nutzung",
+          "text": "Nutze die App im Rahmen geltender Gesetze und beachte die Rechte anderer. Starte die Mikrofonerkennung nur in Situationen, in denen du dazu berechtigt bist; vermeide die Erfassung privater Gespräche. Manipuliere keine Bewertungen oder Zugriffskontrollen und beeinträchtige den Dienst nicht durch missbräuchliche automatisierte Anfragen, Schadsoftware oder unberechtigte Zugriffe.\n\nBei konkretem Missbrauch können wir erforderliche und verhältnismäßige Schutzmaßnahmen treffen, etwa Anfragen begrenzen oder betroffene Zugänge sperren. Dabei berücksichtigen wir die berechtigten Interessen der betroffenen Person. Soweit möglich und zumutbar, informieren wir sie über den Grund und ermöglichen eine Stellungnahme.",
+          "links": []
+        },
+        {
+          "heading": "5. Inhalte und externe Angebote",
+          "text": "Du darfst die App in ihrem vorgesehenen Funktionsumfang nutzen. Rechte an Software, Katalogdaten, Bildern, Marken und Musik verbleiben bei den jeweiligen Berechtigten. Gesetzlich zulässige Nutzungen und gesonderte Open-Source-Lizenzen bleiben unberührt.\n\nDie App stellt Musikmetadaten und Links bereit. Sie verschafft dir keine Rechte zum Herunterladen, Vervielfältigen oder öffentlichen Aufführen von Musik. Für verlinkte Dienste wie Spotify, Apple Music oder YouTube gelten deren eigene Nutzungsbedingungen; deren Leistungen werden vom jeweiligen Anbieter erbracht.",
+          "links": []
+        },
+        {
+          "heading": "6. Verfügbarkeit und Änderungen",
+          "text": "Wartung, technische Störungen und Ausfälle von Drittanbietern können Funktionen vorübergehend einschränken. Wir können Funktionen aus sachlichen Gründen weiterentwickeln, etwa zur Sicherheit oder Anpassung an unterstützte Betriebssysteme. Bei wesentlichen Änderungen oder einer geplanten Einstellung des Dienstes informieren wir betroffene Nutzer rechtzeitig, soweit gesetzlich erforderlich. Gesetzliche Informations-, Aktualisierungs-, Mängel- und Beendigungsrechte bleiben unberührt.\n\nAus der kostenlosen Bereitstellung folgt keine Zustimmung zu späteren Zahlungen. Eine kostenpflichtige Leistung erfordert eine gesonderte ausdrückliche Vereinbarung. Änderungen dieser Bedingungen werden nicht allein durch Schweigen verbindlich.",
+          "links": []
+        },
+        {
+          "heading": "7. Haftung",
+          "text": "Wir haften nach den gesetzlichen Vorschriften unbeschränkt bei Vorsatz und grober Fahrlässigkeit, bei Verletzung von Leben, Körper oder Gesundheit sowie bei zwingender gesetzlicher Haftung, insbesondere nach dem Produkthaftungsgesetz und für übernommene Garantien.\n\nBei einfacher Fahrlässigkeit haften wir bei Verletzung einer wesentlichen Vertragspflicht, deren Erfüllung die ordnungsgemäße Nutzung erst ermöglicht und auf deren Einhaltung du regelmäßig vertrauen darfst; die Haftung ist dabei auf den vertragstypischen, vorhersehbaren Schaden begrenzt. Im Übrigen ist die Haftung bei einfacher Fahrlässigkeit ausgeschlossen, soweit gesetzlich zulässig. Zwingende Verbraucherrechte und gesetzliche Ansprüche wegen Mängeln bleiben unberührt.",
+          "links": []
+        },
+        {
+          "heading": "8. Datenschutz und Ende der Nutzung",
+          "text": "Wie personenbezogene Daten verarbeitet werden und welche Einstellungen und Rechte du hast, beschreibt die Datenschutzerklärung auf diesem Bildschirm. Das Lesen dieser Bedingungen ist keine Einwilligung in optionale Datenverarbeitungen.\n\nDu kannst die Nutzung jederzeit beenden. Unter „Account & preferences“ kannst du den Verlauf löschen, dich abmelden oder das Konto einschließlich seiner zugehörigen privaten Daten und aktuellen Bewertungen über „Delete account“ löschen. Eine Deinstallation allein löscht das Serverkonto nicht. Gesetzliche Rechte zur Vertragsbeendigung bleiben unberührt.",
+          "links": []
+        },
+        {
+          "heading": "9. Kontakt und gesetzliche Rechte",
+          "text": "Fragen, Beschwerden und Hinweise zu unrichtigen oder rechtsverletzenden Inhalten kannst du an dancemusic.helper@gmail.com richten. Zwingende gesetzliche Verbraucherschutzrechte, einschließlich des Schutzes durch das Recht deines gewöhnlichen Aufenthalts, bleiben unberührt.",
+          "links": []
+        }
+      ]
+    }
+  ]
+}

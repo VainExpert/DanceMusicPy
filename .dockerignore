@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+**/__pycache__
+outputs
+.cache
+deploy/secrets
+deploy/backups
+docs/inventory.local.json
+app-prototype
+tests
+website/dist
+.test-runs
+.test-cache
+deploy/logs

@@ -1,0 +1,4 @@
+-- Fill a private copy with the same migrator password used by MIGRATION_DATABASE_URL.
+-- Run as DB admin after creating/restoring the database, before migrations.
+CREATE USER IF NOT EXISTS 'dm_migrate'@'%' IDENTIFIED BY 'REPLACE_WITH_RANDOM_HEX';
+GRANT ALL ON dancemusic.* TO 'dm_migrate'@'%';

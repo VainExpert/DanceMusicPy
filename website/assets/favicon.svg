@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Music 2 Dance 2</title>
+  <desc id="desc">Zwei verbundene Noten auf einem petrolfarbenen Quadrat.</desc>
+  <rect width="64" height="64" rx="16" fill="#295d62"/>
+  <path d="M25 42V22l25-6v21" fill="none" stroke="#fff9ef" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m25 28 25-6" fill="none" stroke="#fff9ef" stroke-width="5"/>
+  <ellipse cx="19" cy="44" rx="9" ry="6.5" transform="rotate(-20 19 44)" fill="#fff9ef"/>
+  <ellipse cx="44" cy="39" rx="9" ry="6.5" transform="rotate(-20 44 39)" fill="#d9e59a"/>
+</svg>

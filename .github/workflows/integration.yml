@@ -1,0 +1,27 @@
+name: Backend integration
+on: [push, pull_request]
+jobs:
+  mysql:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4.13
+        env:
+          MYSQL_ROOT_PASSWORD: integration-only
+          MYSQL_DATABASE: dancemusic_integration_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping --silent" --health-interval=5s
+          --health-timeout=3s --health-retries=30
+    env:
+      DATABASE_URL: mysql://root:integration-only@127.0.0.1:3306/dancemusic_integration_test
+      TEST_DATABASE_URL: mysql://root:integration-only@127.0.0.1:3306/dancemusic_integration_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12.10'}
+      - run: pip install -r requirements-test.txt
+      - run: prisma validate && prisma generate && prisma migrate deploy
+      - run: python -m scripts.build_website
+      - run: pytest -q
+      - run: docker build -t dancemusic-api:test .

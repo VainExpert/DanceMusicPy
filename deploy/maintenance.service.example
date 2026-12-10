@@ -1,0 +1,11 @@
+[Unit]
+Description=Explicitly enabled bounded DanceMusic metadata maintenance
+After=docker.service network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+User=dancemusic
+WorkingDirectory=/srv/dancemusic/DanceMusicPy/deploy
+ExecStart=/usr/bin/docker compose --profile maintenance run --rm maintenance
+TimeoutStartSec=45min
+Nice=15

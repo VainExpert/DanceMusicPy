@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Musik bringt Bewegung</title>
+  <desc id="desc">Zwei große Noten, umgeben von geschwungenen Tanzwegen und kleinen Fußspuren in Petrol, Koralle und hellem Grün. Eine Illustration für das Entdecken passender Tänze.</desc>
+  <path d="M505 110c79 61 83 181 58 272-25 89-84 164-177 174-94 10-212-40-253-129-41-88-5-216 71-282 76-65 222-96 301-35Z" fill="#e7eee3"/>
+  <circle cx="425" cy="215" r="109" fill="#d9e59a"/>
+  <circle cx="228" cy="394" r="125" fill="#e9af98"/>
+  <path d="M75 421c-29-104 53-222 187-265 144-47 278-15 301 63 23 79-72 173-208 218-136 45-242 42-280-16Z" stroke="#295d62" stroke-width="1.5" opacity=".2"/>
+  <path d="M94 468c46 64 174 62 293 9 119-54 200-146 177-214" stroke="#295d62" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 12" opacity=".5"/>
+  <path d="M148 191c41-48 112-79 194-81" stroke="#295d62" stroke-width="2" stroke-linecap="round"/>
+  <path d="m335 104 10 6-10 6" stroke="#295d62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="rotate(-8 327 312)">
+    <path d="M270 377V214l158-34v162" stroke="#295d62" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m270 254 158-34" stroke="#295d62" stroke-width="24"/>
+    <ellipse cx="236" cy="383" rx="46" ry="32" transform="rotate(-20 236 383)" fill="#295d62"/>
+    <ellipse cx="394" cy="348" rx="46" ry="32" transform="rotate(-20 394 348)" fill="#295d62"/>
+    <path d="M219 380c4-6 12-10 20-10M377 345c4-6 12-10 20-10" stroke="#fff9ef" stroke-width="3" stroke-linecap="round" opacity=".65"/>
+  </g>
+  <g transform="translate(130 458) rotate(-40)">
+    <path d="M-11-30c0-13 5-23 13-23s12 11 12 24c0 11-4 22-10 28H-8c-3-8-3-18-3-29Z" fill="#295d62"/>
+    <path d="M-7 4H4l-1 15c-3 4-7 4-10 0Z" fill="#295d62"/>
+  </g>
+  <g transform="translate(186 491) rotate(-18)">
+    <path d="M-11-30c0-13 5-23 13-23s12 11 12 24c0 11-4 22-10 28H-8c-3-8-3-18-3-29Z" fill="#295d62"/>
+    <path d="M-7 4H4l-1 15c-3 4-7 4-10 0Z" fill="#295d62"/>
+  </g>
+  <g transform="translate(495 124) rotate(142)">
+    <path d="M-9-25c0-11 4-20 11-20s10 9 10 21c0 9-3 18-8 23H-7c-2-7-2-15-2-24Z" fill="#295d62"/>
+    <path d="M-6 4H4L3 17c-3 3-6 3-9 0Z" fill="#295d62"/>
+  </g>
+  <g transform="translate(544 158) rotate(165)">
+    <path d="M-9-25c0-11 4-20 11-20s10 9 10 21c0 9-3 18-8 23H-7c-2-7-2-15-2-24Z" fill="#295d62"/>
+    <path d="M-6 4H4L3 17c-3 3-6 3-9 0Z" fill="#295d62"/>
+  </g>
+  <circle cx="114" cy="276" r="8" fill="#295d62"/>
+  <circle cx="478" cy="455" r="12" fill="#dc9077"/>
+  <circle cx="362" cy="527" r="5" fill="#295d62"/>
+  <path d="m130 125 10 17m-16-3 22-11M503 374l8 14m-14-4 19-9" stroke="#295d62" stroke-width="2" stroke-linecap="round"/>
+</svg>

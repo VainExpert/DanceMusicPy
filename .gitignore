@@ -42,6 +42,7 @@ htmlcov/
 .coverage
 .coverage.*
 .cache
+.scrape-checkpoints/
 nosetests.xml
 coverage.xml
 *.cover
@@ -112,3 +113,14 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+.schema-baseline.prisma
+docs/inventory.local.json
+deploy/.env
+deploy/secrets/
+deploy/backups/
+.venv/
+website/dist/
+.test-runs/
+.test-cache/
+deploy/logs/

@@ -1,3 +1,9 @@
+"""Scrape Tanzmusik data, enrich songs with music-service metadata, and seed the DB.
+
+This script is the historical end-to-end importer: it can load base dances and
+tags, scrape songs/charts/recommendations, enrich songs via Shazam, Spotify,
+iTunes, Apple Music, and YouTube, then write the resulting records through Prisma.
+"""
 
 import argparse
 from collections.abc import Set
@@ -19,13 +25,303 @@ import urllib3
 import os
 import re
 import time
+import httpx
+from pathlib import Path
 from spotipy.oauth2 import SpotifyClientCredentials
+from spotipy.exceptions import SpotifyException
 import spotipy
 from collections import Counter
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urljoin
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from dotenv import load_dotenv
 load_dotenv() 
+
+CHECKPOINT_DIR = Path(os.getenv("SCRAPE_CHECKPOINT_DIR", ".scrape-checkpoints"))
+
+
+def _checkpoint_path(name: str) -> Path:
+  """Return the checkpoint file path for one importer stage."""
+
+  return CHECKPOINT_DIR / f"{name}.json"
+
+
+def load_checkpoint(name: str) -> dict:
+  """Load a checkpoint JSON file, returning an empty state when absent."""
+
+  path = _checkpoint_path(name)
+  if not path.exists():
+    return {}
+  try:
+    with path.open("r", encoding="utf-8") as f:
+      return json.load(f)
+  except (OSError, json.JSONDecodeError) as e:
+    print(f"[Checkpoint] Could not read {path}: {e}. Starting with an empty checkpoint.")
+    return {}
+
+
+def save_checkpoint(name: str, state: dict) -> None:
+  """Atomically save one checkpoint JSON file."""
+
+  CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+  path = _checkpoint_path(name)
+  tmp_path = path.with_suffix(f"{path.suffix}.tmp")
+  with tmp_path.open("w", encoding="utf-8") as f:
+    json.dump(state, f, ensure_ascii=False, indent=2, sort_keys=True)
+  os.replace(tmp_path, path)
+
+
+def _checkpoint_list(state: dict, key: str) -> list:
+  """Return a mutable list from checkpoint state."""
+
+  value = state.setdefault(key, [])
+  if not isinstance(value, list):
+    value = []
+    state[key] = value
+  return value
+
+
+def _checkpoint_dict(state: dict, key: str) -> dict:
+  """Return a mutable dict from checkpoint state."""
+
+  value = state.setdefault(key, {})
+  if not isinstance(value, dict):
+    value = {}
+    state[key] = value
+  return value
+
+
+def _chart_week_key(year: int, week: int) -> str:
+  """Format an ISO week checkpoint key."""
+
+  return f"{year}-W{week:02d}"
+
+
+def _month_key(year: int, month: int) -> str:
+  """Format a calendar month checkpoint key."""
+
+  return f"{year}-{month:02d}"
+
+_TANZMUSIK_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+  "Accept-Encoding": "gzip, deflate",
+  "Upgrade-Insecure-Requests": "1",
+}
+
+_TANZMUSIK_CLIENT = None
+
+
+def _env_bool(name: str, default: bool) -> bool:
+  """Read a boolean environment variable with a safe default."""
+
+  value = os.getenv(name)
+  if value is None:
+    return default
+  return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _get_tanzmusik_client() -> httpx.Client:
+  """Return the shared retryable HTTP client used for Tanzmusik pages."""
+
+  global _TANZMUSIK_CLIENT
+  if _TANZMUSIK_CLIENT is None:
+    timeout_s = float(os.getenv("TANZMUSIK_TIMEOUT", "90"))
+    connect_timeout_s = float(os.getenv("TANZMUSIK_CONNECT_TIMEOUT", "30"))
+    _TANZMUSIK_CLIENT = httpx.Client(
+      headers=_TANZMUSIK_HEADERS,
+      timeout=httpx.Timeout(timeout_s, connect=connect_timeout_s),
+      follow_redirects=True,
+      verify=False,
+      trust_env=_env_bool("TANZMUSIK_TRUST_ENV", False),
+    )
+  return _TANZMUSIK_CLIENT
+
+
+def close_tanzmusik_client() -> None:
+  """Close and clear the shared Tanzmusik HTTP client."""
+
+  global _TANZMUSIK_CLIENT
+  if _TANZMUSIK_CLIENT is not None:
+    _TANZMUSIK_CLIENT.close()
+    _TANZMUSIK_CLIENT = None
+
+
+def _reset_tanzmusik_client() -> None:
+  """Force a fresh Tanzmusik client after transient transport failures."""
+
+  close_tanzmusik_client()
+
+
+def _tanzmusik_retry_wait(attempt: int) -> float:
+  """Compute retry delay for Tanzmusik requests with light jitter."""
+
+  base = _env_float("TANZMUSIK_RETRY_BACKOFF", 3.0)
+  max_wait = _env_float("TANZMUSIK_MAX_RETRY_BACKOFF", 30.0)
+  return min(base * attempt, max_wait) + random.uniform(0.25, 1.25)
+
+
+def get_tanzmusik_page(url: str, attempts: int | None = None) -> httpx.Response:
+  """Fetch a Tanzmusik page with retries for timeouts and server throttling."""
+
+  if attempts is None:
+    attempts = max(1, _env_int("TANZMUSIK_ATTEMPTS", 6))
+
+  last_error = None
+  for attempt in range(1, attempts + 1):
+    try:
+      response = _get_tanzmusik_client().get(url)
+      if response.status_code in (429, 500, 502, 503, 504) and attempt < attempts:
+        wait_s = _tanzmusik_retry_wait(attempt)
+        print(f"[Tanzmusik] HTTP {response.status_code}; refreshing in {wait_s:.1f}s: {url}")
+        _reset_tanzmusik_client()
+        time.sleep(wait_s)
+        continue
+      return response
+    except (httpx.TimeoutException, httpx.TransportError) as e:
+      last_error = e
+      if attempt == attempts:
+        break
+      wait_s = _tanzmusik_retry_wait(attempt)
+      print(f"[Tanzmusik] Timeout/transport error; refreshing client in {wait_s:.1f}s ({attempt}/{attempts}): {url} [{type(e).__name__}]")
+      _reset_tanzmusik_client()
+      time.sleep(wait_s)
+  raise RuntimeError(f"Tanzmusik request failed after {attempts} attempts: {url}") from last_error
+
+
+_SHAZAM_RATE_LOCK = asyncio.Lock()
+_SHAZAM_LAST_REQUEST_AT = 0.0
+_SPOTIFY_LAST_REQUEST_AT = 0.0
+
+
+def _env_float(name: str, default: float) -> float:
+  """Read a float environment variable, ignoring malformed values."""
+
+  value = os.getenv(name)
+  if value is None:
+    return default
+  try:
+    return float(value)
+  except ValueError:
+    return default
+
+
+def _env_int(name: str, default: int) -> int:
+  """Read an integer environment variable, ignoring malformed values."""
+
+  value = os.getenv(name)
+  if value is None:
+    return default
+  try:
+    return int(value)
+  except ValueError:
+    return default
+
+
+def _rate_jitter() -> float:
+  """Return small random jitter used to spread music API requests."""
+
+  return random.uniform(0, _env_float("MUSIC_API_REQUEST_JITTER", 0.35))
+
+
+def _backoff_seconds(attempt: int, retry_after: float | None = None) -> float:
+  """Compute exponential API backoff, honoring Retry-After when supplied."""
+
+  if retry_after is not None and retry_after > 0:
+    return min(retry_after, _env_float("MUSIC_API_MAX_BACKOFF", 120.0))
+  base = _env_float("MUSIC_API_BACKOFF_BASE", 5.0)
+  return min(base * (2 ** max(0, attempt - 1)) + _rate_jitter(), _env_float("MUSIC_API_MAX_BACKOFF", 120.0))
+
+
+def _looks_rate_limited(exc: Exception) -> bool:
+  """Best-effort detection for exceptions that indicate request throttling."""
+
+  text = str(exc).lower()
+  return "429" in text or "rate" in text or "too many requests" in text
+
+
+async def _wait_for_shazam_slot() -> None:
+  """Serialize Shazam requests so the scraper stays under a minimum interval."""
+
+  global _SHAZAM_LAST_REQUEST_AT
+  min_interval = _env_float("SHAZAM_MIN_INTERVAL", 1.5)
+  async with _SHAZAM_RATE_LOCK:
+    elapsed = time.monotonic() - _SHAZAM_LAST_REQUEST_AT
+    wait_s = max(0.0, min_interval - elapsed) + _rate_jitter()
+    if wait_s > 0:
+      await asyncio.sleep(wait_s)
+    _SHAZAM_LAST_REQUEST_AT = time.monotonic()
+
+
+def _wait_for_spotify_slot() -> None:
+  """Throttle Spotify requests using the configured minimum interval."""
+
+  global _SPOTIFY_LAST_REQUEST_AT
+  min_interval = _env_float("SPOTIFY_MIN_INTERVAL", 0.75)
+  elapsed = time.monotonic() - _SPOTIFY_LAST_REQUEST_AT
+  wait_s = max(0.0, min_interval - elapsed) + _rate_jitter()
+  if wait_s > 0:
+    time.sleep(wait_s)
+  _SPOTIFY_LAST_REQUEST_AT = time.monotonic()
+
+
+async def _run_shazam_search(query: str, limit: int):
+  """Run a Shazam search with retries for network and rate-limit failures."""
+
+  attempts = max(1, _env_int("SHAZAM_LOOKUP_ATTEMPTS", 4))
+  for attempt in range(1, attempts + 1):
+    await _wait_for_shazam_slot()
+    try:
+      return await shazam.search_track(query, limit=limit)
+    except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+      if attempt == attempts:
+        raise
+      wait_s = _backoff_seconds(attempt)
+      print(f"[Shazam] Backing off {wait_s:.1f}s after {type(e).__name__} for '{query}'")
+      await asyncio.sleep(wait_s)
+    except Exception as e:
+      if attempt == attempts or not _looks_rate_limited(e):
+        raise
+      wait_s = _backoff_seconds(attempt)
+      print(f"[Shazam] Backing off {wait_s:.1f}s after possible rate limit for '{query}': {e}")
+      await asyncio.sleep(wait_s)
+
+
+def _spotify_retry_after(exc: SpotifyException) -> float | None:
+  """Extract Spotify's Retry-After header from an exception when present."""
+
+  headers = getattr(exc, "headers", None) or {}
+  retry_after = headers.get("Retry-After") or headers.get("retry-after")
+  if retry_after is None:
+    return None
+  try:
+    return float(retry_after)
+  except ValueError:
+    return None
+
+
+def _call_spotify(description: str, fn):
+  """Call a Spotify operation with throttling and retry/backoff behavior."""
+
+  attempts = max(1, _env_int("SPOTIFY_LOOKUP_ATTEMPTS", 4))
+  for attempt in range(1, attempts + 1):
+    _wait_for_spotify_slot()
+    try:
+      return fn()
+    except SpotifyException as e:
+      status = getattr(e, "http_status", None)
+      retryable = status in (429, 500, 502, 503, 504) or _looks_rate_limited(e)
+      if attempt == attempts or not retryable:
+        raise
+      wait_s = _backoff_seconds(attempt, _spotify_retry_after(e))
+      print(f"[Spotify] Backing off {wait_s:.1f}s after HTTP {status} for {description}")
+      time.sleep(wait_s)
+    except Exception as e:
+      if attempt == attempts or not _looks_rate_limited(e):
+        raise
+      wait_s = _backoff_seconds(attempt)
+      print(f"[Spotify] Backing off {wait_s:.1f}s after possible rate limit for {description}: {e}")
+      time.sleep(wait_s)
 
 christmas_songs = [
     'Jingle Bells',
@@ -230,11 +526,26 @@ oktoberfest_songs = [
 ]
 
 def parse_args() -> argparse.Namespace:
+  """Parse scraper CLI options, including resume point support."""
+
   p = argparse.ArgumentParser(description="Scrape tanzmusik website.")
-  p.add_argument("--last-artist", type=str, default="", help="the last artist that was processed in the previous run, to allow resuming without duplicates (optional)")
+  p.add_argument("--last-artist", type=str, default="", help="last processed artist; scraping resumes with the next artist (optional override)")
+  p.add_argument("--no-auto-resume", action="store_true", help="start scraping from the first artist instead of resuming from the newest song in the database")
+  p.add_argument(
+    "--only-artists",
+    nargs="+",
+    default=None,
+    help="scrape only these artist names from the Tanzmusik index",
+  )
+  p.add_argument(
+    "--skip-existing",
+    action="store_true",
+    help="skip songs that already exist in the database for the same artist",
+  )
   return p.parse_args()
 
 async def get_shazam_tracks(song_data):
+  """Search Shazam for a scraped song and return normalized candidate tracks."""
 
   # Robust Shazam lookup.
   # Uses shazamio HTTPClient retries (see shazam init below) and additionally
@@ -250,10 +561,9 @@ async def get_shazam_tracks(song_data):
 
   shazam_tracks = None
   try:
-    shazam_tracks = await shazam.search_track(query, limit=5)
+    shazam_tracks = await _run_shazam_search(query, limit=5)
   except Exception as e:
     # shazamio sometimes bubbles decode problems as generic Exceptions
-    msg = str(e).lower()
     print(f"[Shazam] Unexpected error for '{query}': {e}")
     return []
 
@@ -288,6 +598,8 @@ _ARTIST_GENRE_CACHE: dict[str, list[str]] = {}
 
 
 def _get_spotify_client() -> spotipy.Spotify:
+    """Create or reuse the Spotify client configured from environment secrets."""
+
     global _SPOTIFY
     if _SPOTIFY is None:
         client_id = os.getenv("SPOTIPY_CLIENT_ID")
@@ -302,21 +614,26 @@ def _get_spotify_client() -> spotipy.Spotify:
 
 
 def _get_artist_genres(spotify: spotipy.Spotify, artist_id: str) -> list[str]:
+    """Fetch and cache Spotify genre labels for one artist id."""
+
     if not artist_id:
         return []
     cached = _ARTIST_GENRE_CACHE.get(artist_id)
     if cached is not None:
         return cached
     try:
-        data = spotify.artist(artist_id)
+        data = _call_spotify(f"artist genres {artist_id}", lambda: spotify.artist(artist_id))
         genres = data.get("genres") or []
-    except Exception:
+    except Exception as e:
+        print(f"[Spotify] genre lookup failed for artist id {artist_id}: {e}")
         genres = []
     _ARTIST_GENRE_CACHE[artist_id] = genres
     return genres
 
 
 def _pick_primary_genre(genres: list[str]) -> str:
+    """Choose the most common normalized genre from a candidate list."""
+
     # pick the most frequent genre across artists (or empty)
     if not genres:
         return ""
@@ -325,6 +642,8 @@ def _pick_primary_genre(genres: list[str]) -> str:
 
 
 async def get_spotify_tracks(song_data, limit: int = 5):
+    """Search Spotify for a scraped song and return metadata candidates."""
+
     spotify = _get_spotify_client()
 
     title = (song_data.get("song_title") or song_data.get("title") or "").replace("#", "").replace("%", "").strip()
@@ -332,7 +651,11 @@ async def get_spotify_tracks(song_data, limit: int = 5):
     if not title or not artist:
         return []
 
-    results = spotify.search(q=f"{artist} {title}", limit=limit, type="track")
+    query = f"{artist} {title}"
+    results = _call_spotify(
+        f"track search '{query}'",
+        lambda: spotify.search(q=query, limit=limit, type="track"),
+    )
     track_info_list = []
 
     for track in (results.get("tracks") or {}).get("items") or []:
@@ -379,6 +702,8 @@ async def get_spotify_tracks(song_data, limit: int = 5):
 
 
 def _norm_text(s):
+  """Normalize text for loose service-result matching."""
+
   if s is None:
     return ""
   s = str(s).lower().strip()
@@ -393,6 +718,7 @@ def _norm_text(s):
 _ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 
 async def get_itunes_tracks(song_data, country="de", limit=5):
+  """Search the public iTunes API for a scraped song."""
 
   title = (song_data.get('song_title') or song_data.get('title') or "").replace("#", "").replace("%", "").strip()
   artist = (song_data.get('artist') or "").replace("#", "").replace("%", "").strip()
@@ -455,6 +781,7 @@ async def get_itunes_tracks(song_data, country="de", limit=5):
 
 
 async def get_apple_music_tracks(song_data, storefront="de", limit=5):
+  """Search Apple Music when an API developer token is configured."""
 
   dev_token = os.getenv("APPLE_MUSIC_DEV_TOKEN")
   if not dev_token:
@@ -588,6 +915,8 @@ def _walk_video_renderers(data: dict) -> list[dict]:
     return out
 
 def _score_yt_title(title: str) -> int:
+    """Score a YouTube title by how likely it is to be a lyrics video."""
+
     t = (title or "").lower()
 
     score = 0
@@ -615,7 +944,7 @@ def _score_yt_title(title: str) -> int:
 
     return score
 
-def find_youtube_lyrics_video_url(song_title: str, artist: str, timeout_s: int = 15) -> str:
+def find_youtube_lyrics_video_url(song_title: str, artist: str, timeout_s: int = 15, attempts: int = 3) -> str:
   """
   Returns a YouTube URL pointing to a lyrics/lyric-video candidate for the song.
   NOTE: this scrapes YouTube HTML and can break if YouTube changes markup.
@@ -629,12 +958,32 @@ def find_youtube_lyrics_video_url(song_title: str, artist: str, timeout_s: int =
   url = "https://www.youtube.com/results?search_query=" + quote_plus(query)
 
   headers = {
-    "User-Agent": "Mozilla/5.0",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
+    "Accept-Encoding": "gzip, deflate",
   }
 
-  r = requests.get(url, headers=headers, timeout=timeout_s)
+  timeout_s = timeout_s or 15
+  r = None
+  for attempt in range(1, attempts + 1):
+    try:
+      r = requests.get(url, headers=headers, timeout=timeout_s)
+      if r.status_code in (429, 500, 502, 503, 504) and attempt < attempts:
+        time.sleep(min(2 ** (attempt - 1), 8))
+        continue
+      break
+    except requests.RequestException as e:
+      if attempt == attempts:
+        print(f"[YouTube] Skipping lyrics lookup for '{art} - {title}': {e}")
+        return ""
+      time.sleep(min(2 ** (attempt - 1), 8))
+
+  if r is None:
+    return ""
+
   if r.status_code != 200:
+    print(f"[YouTube] Skipping lyrics lookup for '{art} - {title}': HTTP {r.status_code}")
     return ""
 
   data = _extract_yt_initial_data(r.text)
@@ -667,6 +1016,8 @@ def find_youtube_lyrics_video_url(song_title: str, artist: str, timeout_s: int =
   return f"https://www.youtube.com/watch?v={video_id}" if video_id else ""
 
 def _norm(s: str | None) -> str:
+  """Normalize chart song identifiers for previous-placement matching."""
+
   if not s:
       return ""
   s = s.lower().strip()
@@ -675,9 +1026,12 @@ def _norm(s: str | None) -> str:
   return s
 
 def _song_key(song: dict) -> tuple[str, str]:
+  """Build a normalized ``(title, artist)`` key for a chart song row."""
+
   return (_norm(song.get("title")), _norm(song.get("artist")))
 
 def add_previous_placement(charts_data):
+  """Annotate monthly chart rows with each song's previous placement."""
 
   # First chart: no previous
   for song in charts_data[0].get("songs", []):
@@ -716,6 +1070,8 @@ async def order_songs_by_rank(songs, avg_score=0.0, min_votes=10, alpha=0.6, bet
     """
     
     async def calculate_combined_rank(song):
+        """Calculate one chart candidate's weighted score."""
+
         user_score = song['score']
         votes = song['votes']
         
@@ -776,6 +1132,8 @@ async def get_cat_songs(categories, date, tag_names=None, songs_per_cat: int = 3
   tag_set = set(tag_names or tag_list)
 
   def _cat_name(x):
+    """Normalize category objects from DB or website data to a plain name."""
+
     # categories sometimes accidentally contain prisma objects -> normalize to string
     if isinstance(x, str):
       return x
@@ -825,11 +1183,15 @@ async def get_cat_songs(categories, date, tag_names=None, songs_per_cat: int = 3
 
   
 async def get_all_tag_names() -> Set[str]:
+    """Return all tag names currently present in the database."""
+
     # Prefer DB instead of hardcoded tag_list
     tags = await prisma.tag.find_many()
     return {t.tag for t in tags}
 
 async def get_applicable_seasonal_tag_names(date: datetime) -> List[str]:
+    """Return seasonal tags whose month specification includes ``date``."""
+
     # Uses Tag.season like "11-12" or "2" etc.
     tags = await prisma.tag.find_many()
     out: List[str] = []
@@ -909,6 +1271,7 @@ async def build_week_categories(
   return categories
 
 async def get_dances():
+  """Seed the Dance table from the local ``danceDB.json`` file."""
 
   with open('danceDB.json') as f:
     danceDB = json.load(f)
@@ -929,6 +1292,7 @@ async def get_dances():
   print()
 
 async def get_tags():
+  """Seed the predefined seasonal tags and their month ranges."""
 
   for i in range(len(tag_list)):
     create_tag = await prisma.tag.create(
@@ -940,17 +1304,66 @@ async def get_tags():
     print(f"Successfully added Tag {tag_list[i]}")
   print()
 
-async def get_songs(last_artist=""):
+async def get_last_processed_artist_name() -> str:
+  """Return the artist for the newest song in the database, if one exists."""
+
+  last_song = await prisma.song.find_first(
+    order={"id": "desc"},
+    include={"artist": True},
+  )
+  if last_song is None or last_song.artist is None:
+    return ""
+  return last_song.artist.name
+
+async def get_or_create_artist(name: str):
+  """Return an artist row, creating it when the targeted scraper finds a new artist."""
+
+  artist = await prisma.artist.find_first(
+    where = {
+      'name': name
+    }
+  )
+  if artist is not None:
+    return artist
+
+  artist = await prisma.artist.create(
+    data = {
+      'name': name
+    }
+  )
+  print(f"Successfully added Artist {name}")
+  return artist
+
+def get_resume_start_index(artist_names: list[str], last_artist: str) -> int | None:
+  """Find the artist after ``last_artist`` in the Tanzmusik artist list."""
+
+  normalized_last_artist = _norm_text(last_artist)
+  if not normalized_last_artist:
+    return 0
+
+  for idx, artist_name in enumerate(artist_names):
+    if _norm_text(artist_name) == normalized_last_artist:
+      return idx + 1
+
+  return None
+
+async def get_songs(
+  last_artist="",
+  auto_resume=True,
+  only_artists: set[str] | None = None,
+  skip_existing: bool = False,
+):
+  """Scrape artists and songs, enrich metadata, and create song relations."""
   
   start_url = "https://www.tanzmusik-online.de/music"
 
-  page = requests.get(start_url, verify=False)
+  page = get_tanzmusik_page(start_url)
 
   if page.status_code == 200:
     content = page.content
   else:
     print("Gesamt Webseite nicht erreichbar")
-    exit()
+    return False
 
   soup = BeautifulSoup(content, 'html.parser')
 
@@ -966,24 +1379,82 @@ async def get_songs(last_artist=""):
     print(f"Successfully added Artist {interpret}")
   print()
   """
-  links = [div.find('a')['href'] for div in interpreten_divs if div.find('a')]
+  artist_links = [
+    {
+      "name": div.find('a').get_text(strip=True),
+      "url": urljoin(start_url, div.find('a')['href']),
+    }
+    for div in interpreten_divs
+    if div.find('a')
+  ]
+
+  if only_artists:
+    requested_artist_names = {_norm_text(name) for name in only_artists if _norm_text(name)}
+    before_count = len(artist_links)
+    artist_links = [
+      artist
+      for artist in artist_links
+      if _norm_text(artist["name"]) in requested_artist_names
+    ]
+    found_artist_names = {_norm_text(artist["name"]) for artist in artist_links}
+    missing_requested = requested_artist_names - found_artist_names
+    print(f"Targeted artist scrape: {len(artist_links)} of {before_count} Tanzmusik artists selected.")
+    if missing_requested:
+      print("Requested artist name(s) not found on Tanzmusik:")
+      for name in sorted(missing_requested):
+        print(f"- {name}")
+    if not artist_links:
+      print("No matching artist pages to scrape.")
+      return False
 
   start = 0
+  resume_artist = last_artist.strip()
+  if only_artists:
+    auto_resume = False
+  if not resume_artist and auto_resume:
+    resume_artist = await get_last_processed_artist_name()
+    if resume_artist:
+      print(f"Auto-resume detected newest DB song artist: {resume_artist}")
+
+  links = [artist["url"] for artist in artist_links]
   if last_artist:
-    last_artist_record = await prisma.artist.find_first(where={"name": last_artist})
-    start = last_artist_record.id - 1
-    print(f"Starting from: {last_artist} (ID {last_artist_record.id}) at index {start} in links")
+    print(f"Manual resume artist override: {last_artist}")
+  if resume_artist:
+    artist_names = [artist["name"] for artist in artist_links]
+    start = get_resume_start_index(artist_names, resume_artist)
+    if start is None:
+      print(f"Could not find last processed artist '{resume_artist}' in the Tanzmusik artist list.")
+      print("Aborting to avoid duplicate song imports. Use --no-auto-resume to force a full scrape from the beginning.")
+      return False
+    if start >= len(links):
+      print(f"Last processed artist '{resume_artist}' is the final artist in the Tanzmusik list; no new artist pages to scrape.")
+      return True
+    print(f"Starting from next artist after '{resume_artist}': {artist_names[start]} (index {start})")
+
+  failed_artist_pages = []
+  last_link = ""
+  existing_song_keys: set[tuple[str, str]] = set()
+
+  if skip_existing:
+    existing_songs = await prisma.song.find_many(include={"artist": True})
+    existing_song_keys = {
+      (_norm_text(song.title), _norm_text(song.artist.name if getattr(song, "artist", None) else ""))
+      for song in existing_songs
+    }
+    print(f"Skip-existing mode loaded {len(existing_song_keys)} existing DB song key(s).")
 
   try:
     for idx in range(start, len(links)):
 
       link = links[idx]
+      last_link = link
       
-      page = requests.get(link, verify=False)
+      page = get_tanzmusik_page(link)
       if page.status_code == 200:
         content = page.content
       else:
-        print("Interpreten Webseite nicht erreichbar")
+        print(f"Interpreten Webseite nicht erreichbar: {link} (HTTP {page.status_code})")
+        failed_artist_pages.append(link)
         continue
       
       soup = BeautifulSoup(content, 'html.parser')
@@ -1003,10 +1474,12 @@ async def get_songs(last_artist=""):
         page_idx += 1
         page_link = f"{link}?page={page_idx}"
         
-        new_page = requests.get(page_link, verify=False)
+        new_page = get_tanzmusik_page(page_link)
         if new_page.status_code == 200:
           page_content = new_page.content
         else:
+          print(f"Interpreten Unterseite nicht erreichbar: {page_link} (HTTP {new_page.status_code})")
+          failed_artist_pages.append(page_link)
           break
 
         page_soup = BeautifulSoup(page_content, 'html.parser')
@@ -1030,6 +1503,11 @@ async def get_songs(last_artist=""):
         # Künstlername extrahieren
         artist_tag = song_row.find('span', class_='artist').find('a')
         song_data['artist'] = artist_tag.get_text() if artist_tag else None
+
+        song_key = (_norm_text(song_data['song_title']), _norm_text(song_data['artist']))
+        if skip_existing and song_key in existing_song_keys:
+          print(f"Skipping existing song {song_data['song_title']} - {song_data['artist']}")
+          continue
 
         by_hand_checked = song_row.find('span', class_='byHandChecked')['title']
         song_data['expert_checked'] = True if "Experten" in by_hand_checked or "100" in by_hand_checked else False
@@ -1184,11 +1662,7 @@ async def get_songs(last_artist=""):
         print(f"YouTube Lyrics URL: {song['youtube_lyrics_url']}")
         print("------")
 
-        a_artist = await prisma.artist.find_first(
-          where = {
-            'name': song['artist']
-          }
-        )
+        a_artist = await get_or_create_artist(song['artist'])
 
         if song['release'] is not None :
           create_song = await prisma.song.create(
@@ -1229,6 +1703,8 @@ async def get_songs(last_artist=""):
           )
 
         print(f"Successfully added Song {song['song_title']} - {song['artist']}")
+        if skip_existing:
+          existing_song_keys.add((_norm_text(song['song_title']), _norm_text(song['artist'])))
         print("------")
 
         tags = []
@@ -1310,11 +1786,22 @@ async def get_songs(last_artist=""):
           print(f"Successfully added DanceSong {song['song_title']} = {dance['dance']}: {dance['rating']}")
         print()
   
+    if failed_artist_pages:
+      print("\nSong scraping did not finish completely. Failed pages:")
+      for failed_page in failed_artist_pages:
+        print(f"- {failed_page}")
+      return False
+
+    print("Song scraping completed successfully for all artist pages.")
+    return True
+
   except Exception as e:
     print(e)
-    print(f"\n\nStopped at {link}")
+    print(f"\n\nStopped at {last_link}")
+    return False
 
-async def get_charts():
+async def legacy_get_charts_without_checkpoints():
+  """Legacy chart scraper kept for reference; get_charts below is checkpointed."""
   
   year = 2020
   week = 12
@@ -1328,17 +1815,17 @@ async def get_charts():
     chart = {}
     
     if week < 10:
-      temp_week = f"0${week}"
-      date = f"${year}${temp_week}"
+      temp_week = f"0{week}"
+      date = f"{year}{temp_week}"
     else:
-      date = f"${year}${week}" 
+      date = f"{year}{week}" 
 
     chart['week'] = week
     chart['year'] = year
     
-    chart_url = f"https://www.tanzmusik-online.de/charts/${date}"
+    chart_url = f"https://www.tanzmusik-online.de/charts/{date}"
 
-    page = requests.get(chart_url, verify=False)
+    page = get_tanzmusik_page(chart_url)
     if page.status_code == 200:
       content = page.content
     else:
@@ -1436,7 +1923,9 @@ async def get_charts():
 
     print("Successfully added Chart")
 
-async def get_recs():
+async def legacy_get_recs_without_checkpoints():
+  """Legacy recommendation scraper kept for reference; get_recs below is checkpointed."""
+
   year, month = 2020, 3
   end_year, end_month = 2026, 2
 
@@ -1446,7 +1935,7 @@ async def get_recs():
     date_str = f"{year}-{month:02d}"
     rec_url = f"https://www.tanzmusik-online.de/recommendation/{date_str}"
 
-    page = requests.get(rec_url, verify=False)
+    page = get_tanzmusik_page(rec_url)
     if page.status_code != 200:
         print(f"Recommendation page not reachable: {rec_url}")
         break
@@ -1554,6 +2043,360 @@ async def get_recs():
             }
           )
 
+def iter_chart_weeks(start_year: int, start_week: int, end_year: int, end_week: int):
+  """Yield chart weeks using the historical scraper's 52-week increment."""
+
+  year, week = start_year, start_week
+  while not (year == end_year and week == end_week):
+    yield year, week
+    if week + 1 > 52:
+      week = 1
+      year += 1
+    else:
+      week += 1
+
+
+def iter_months(start_year: int, start_month: int, end_year: int, end_month: int):
+  """Yield calendar months inclusively."""
+
+  year, month = start_year, start_month
+  while (year, month) <= (end_year, end_month):
+    yield year, month
+    month += 1
+    if month == 13:
+      month = 1
+      year += 1
+
+
+async def scrape_chart_week(year: int, week: int) -> dict | None:
+  """Scrape one Tanzmusik chart week."""
+
+  chart_url = f"https://www.tanzmusik-online.de/charts/{year}{week:02d}"
+  page = get_tanzmusik_page(chart_url)
+  if page.status_code != 200:
+    print(f"Chart Webseite nicht erreichbar: {chart_url} (HTTP {page.status_code})")
+    return None
+
+  soup = BeautifulSoup(page.content, 'html.parser')
+  chart_songs = []
+
+  for song_row in soup.find_all('div', class_='row songRow visibleTrigger'):
+    song_data = {}
+
+    title_tag = song_row.find('div', class_='songTitle').find('a')
+    song_data['title'] = title_tag.get_text() if title_tag else None
+    artist_tag = song_row.find('span', class_='artist').find('a')
+    song_data['artist'] = artist_tag.get_text() if artist_tag else None
+
+    song_data['score'] = int(song_row.find('div', class_='ratyBar')['data-initial-score'])
+    song_data['votes'] = int(song_row.find('div', class_='votesText').find('span', class_='number').text.strip())
+    chart_songs.append(song_data)
+
+  return {"week": week, "year": year, "songs": chart_songs}
+
+
+async def scrape_recommendation_month(year: int, month: int) -> dict | None:
+  """Scrape one Tanzmusik recommendation month."""
+
+  date_str = _month_key(year, month)
+  rec_url = f"https://www.tanzmusik-online.de/recommendation/{date_str}"
+  page = get_tanzmusik_page(rec_url)
+  if page.status_code != 200:
+    print(f"Recommendation page not reachable: {rec_url} (HTTP {page.status_code})")
+    return None
+
+  soup = BeautifulSoup(page.content, "html.parser")
+  categories = []
+  for h2 in soup.find_all("h2"):
+    songlist = h2.find_next_sibling("div", class_="songlist")
+    if not songlist:
+      continue
+
+    cat_name = h2.get_text(strip=True)
+    song_rows = songlist.find_all("div", class_="songRow")
+    cat_data = {"cat": cat_name, "songs": []}
+    for row in song_rows:
+      title = row.find("div", class_="songTitle")
+      artist = row.find("span", class_="artist")
+      if not title or not artist:
+        continue
+      cat_data["songs"].append({
+        "title": title.get_text(strip=True),
+        "artist": artist.get_text(strip=True),
+      })
+
+    if cat_data["songs"]:
+      categories.append(cat_data)
+
+  return {"month": month, "year": year, "categories": categories}
+
+
+async def chart_row_exists(year: int, month: int, song_id: int, placement: int, previous: int) -> bool:
+  """Return whether an identical chart row is already present."""
+
+  existing = await prisma.chart.find_first(
+    where={
+      "year": year,
+      "month": month,
+      "songId": song_id,
+      "placement": placement,
+      "previous": previous,
+    }
+  )
+  return existing is not None
+
+
+async def recommendation_row_exists(year: int, week: int, song_id: int, category: str, tag_names: Set[str]) -> bool:
+  """Return whether an identical global recommendation row is already present."""
+
+  where = {
+    "year": year,
+    "week": week,
+    "songId": song_id,
+    "username": None,
+  }
+  if category in tag_names:
+    where["categoryT"] = category
+  else:
+    where["categoryD"] = category
+  existing = await prisma.recommendation.find_first(where=where)
+  return existing is not None
+
+
+async def write_chart_checkpoint_rows(chart: dict) -> int:
+  """Write one checkpointed chart period, skipping rows already in the DB."""
+
+  created = 0
+  for song in chart['songs']:
+    print(f"Song: {song['title']}")
+    print(f"Kuenstler: {song['artist']}")
+    print(f"Position: {song['chart_position']}")
+    print(f"Vorherige: {song.get('previous_position', -1)}")
+    print(f"Score: {song['score']}")
+    print(f"Votes: {song['votes']}")
+
+    db_artist = await prisma.artist.find_first(where={'name': song['artist']})
+    if db_artist is None:
+      print(f"Skipping chart row; artist not found in DB: {song['artist']}")
+      continue
+
+    db_song = await prisma.song.find_first(where={'title': song['title'], 'artistId': db_artist.id})
+    if db_song is None:
+      print(f"Skipping chart row; song not found in DB: {song['artist']} - {song['title']}")
+      continue
+
+    previous = song.get('previous_position', -1)
+    if await chart_row_exists(chart['year'], chart['month'], db_song.id, song['chart_position'], previous):
+      print("Chart row already exists; skipping.")
+      continue
+
+    await prisma.chart.create(
+      data={
+        'year': chart['year'],
+        'month': chart['month'],
+        'song': {'connect': {'id': db_song.id}},
+        'placement': song['chart_position'],
+        'previous': previous,
+      }
+    )
+    created += 1
+
+  return created
+
+
+async def write_recommendation_checkpoint_rows(recommendation: dict, tag_names: Set[str]) -> int:
+  """Write one generated recommendation week, skipping rows already in the DB."""
+
+  created = 0
+  for category in recommendation["categories"]:
+    for song in category["songs"]:
+      artist_name = song["artist"].replace("\n", "").strip()
+      title = song["title"].replace("\n", "").strip()
+
+      db_artist = await prisma.artist.find_first(where={"name": artist_name})
+      if not db_artist:
+        print(f"Skipping recommendation row; artist not found in DB: {artist_name}")
+        continue
+
+      db_song = await prisma.song.find_first(where={"title": title, "artistId": db_artist.id})
+      if not db_song:
+        print(f"Skipping recommendation row; song not found in DB: {artist_name} - {title}")
+        continue
+
+      if await recommendation_row_exists(recommendation["year"], recommendation["week"], db_song.id, category["cat"], tag_names):
+        print("Recommendation row already exists; skipping.")
+        continue
+
+      if category["cat"] in tag_names:
+        await prisma.recommendation.create(
+          data={
+            "year": recommendation["year"],
+            "week": recommendation["week"],
+            "catTag": {"connect": {"tag": category["cat"]}},
+            "song": {"connect": {"id": db_song.id}},
+          }
+        )
+      else:
+        await prisma.recommendation.create(
+          data={
+            "year": recommendation["year"],
+            "week": recommendation["week"],
+            "catDance": {"connect": {"name": category["cat"]}},
+            "song": {"connect": {"id": db_song.id}},
+          }
+        )
+      created += 1
+
+  return created
+
+
+async def get_charts():
+  """Scrape weekly Tanzmusik charts with resumable checkpoints."""
+
+  checkpoint = load_checkpoint("charts")
+  checkpoint["version"] = 1
+  scraped_weeks = _checkpoint_dict(checkpoint, "scraped_weeks")
+  ranked_weeks = _checkpoint_dict(checkpoint, "ranked_weeks")
+  written_weeks = _checkpoint_list(checkpoint, "written_weeks")
+
+  all_charts = []
+  for year, week in iter_chart_weeks(2020, 12, 2026, 8):
+    key = _chart_week_key(year, week)
+    if key in scraped_weeks:
+      print(f"[Checkpoint] Reusing scraped chart {key}.")
+      chart = scraped_weeks[key]
+    else:
+      chart = await scrape_chart_week(year, week)
+      if chart is None:
+        break
+      scraped_weeks[key] = chart
+      save_checkpoint("charts", checkpoint)
+      print(f"[Checkpoint] Saved scraped chart {key}.")
+    all_charts.append(chart)
+
+  true_charts = []
+  for chart in all_charts:
+    key = _chart_week_key(int(chart['year']), int(chart['week']))
+    if key in ranked_weeks:
+      print(f"[Checkpoint] Reusing ranked chart {key}.")
+      new_chart = ranked_weeks[key]
+    else:
+      dt = datetime.fromisocalendar(int(chart['year']), int(chart['week']), 1)
+      new_chart = {
+        "month": dt.month,
+        "year": int(chart['year']),
+        "source_week": int(chart['week']),
+        "checkpoint_key": key,
+        "songs": await order_songs_by_rank(chart['songs']),
+      }
+      ranked_weeks[key] = new_chart
+      save_checkpoint("charts", checkpoint)
+      print(f"[Checkpoint] Saved ranked chart {key}.")
+    true_charts.append(new_chart)
+
+  if not true_charts:
+    print("No chart data available to write.")
+    return
+
+  true_charts = add_previous_placement(true_charts)
+
+  for chart in true_charts:
+    key = chart.get("checkpoint_key") or _chart_week_key(int(chart['year']), int(chart.get('source_week', 0)))
+    if key in written_weeks:
+      print(f"[Checkpoint] Chart {key} already written; skipping DB write.")
+      continue
+
+    print("------")
+    print("Chart:")
+    print(f"Woche: {chart.get('source_week', '?')}")
+    print(f"Monat: {chart['month']}")
+    print(f"Jahr: {chart['year']}")
+
+    created = await write_chart_checkpoint_rows(chart)
+    if key not in written_weeks:
+      written_weeks.append(key)
+    save_checkpoint("charts", checkpoint)
+
+    print("------")
+    print(f"Successfully added Chart {key} ({created} new row(s))")
+
+
+async def get_recs():
+  """Scrape and generate recommendations with resumable checkpoints."""
+
+  checkpoint = load_checkpoint("recommendations")
+  checkpoint["version"] = 1
+  scraped_months = _checkpoint_dict(checkpoint, "scraped_months")
+  generated_weeks = _checkpoint_dict(checkpoint, "generated_weeks")
+  written_weeks = _checkpoint_list(checkpoint, "written_weeks")
+
+  all_recs = []
+  for year, month in iter_months(2020, 3, 2026, 2):
+    key = _month_key(year, month)
+    if key in scraped_months:
+      print(f"[Checkpoint] Reusing scraped recommendation month {key}.")
+      recommendation = scraped_months[key]
+    else:
+      recommendation = await scrape_recommendation_month(year, month)
+      if recommendation is None:
+        break
+      scraped_months[key] = recommendation
+      save_checkpoint("recommendations", checkpoint)
+      print(f"[Checkpoint] Saved scraped recommendation month {key}.")
+    all_recs.append(recommendation)
+
+  tag_names = await get_all_tag_names()
+  date = datetime(2020, 3, 2)
+  new_recs = []
+  all_types = ["Latein", "Walzer", "Swing", "Tango", "Foxtrott"]
+
+  for recommendation in all_recs:
+    week_key = _chart_week_key(date.isocalendar()[0], date.isocalendar()[1])
+    if week_key in generated_weeks:
+      print(f"[Checkpoint] Reusing generated recommendations {week_key}.")
+      new_rec = generated_weeks[week_key]
+    else:
+      cats = await build_week_categories(
+        date=date,
+        all_types=all_types,
+        base_dance_categories=recommendation.get("categories") or [],
+      )
+      cats = await get_cat_songs(cats, date, tag_names)
+      new_rec = {"week": date.isocalendar()[1], "year": date.isocalendar()[0], "categories": cats}
+      generated_weeks[week_key] = new_rec
+      save_checkpoint("recommendations", checkpoint)
+      print(f"[Checkpoint] Saved generated recommendations {week_key}.")
+    new_recs.append(new_rec)
+
+    for _ in range(3):
+      date = date + timedelta(days=7)
+      week_key = _chart_week_key(date.isocalendar()[0], date.isocalendar()[1])
+      if week_key in generated_weeks:
+        print(f"[Checkpoint] Reusing generated recommendations {week_key}.")
+        week_rec = generated_weeks[week_key]
+      else:
+        cats = await build_week_categories(date=date, all_types=all_types, base_dance_categories=None)
+        cats = await get_cat_songs(cats, date, tag_names)
+        week_rec = {"week": date.isocalendar()[1], "year": date.isocalendar()[0], "categories": cats}
+        generated_weeks[week_key] = week_rec
+        save_checkpoint("recommendations", checkpoint)
+        print(f"[Checkpoint] Saved generated recommendations {week_key}.")
+      new_recs.append(week_rec)
+
+    date = date + timedelta(days=7)
+
+  for recommendation in new_recs:
+    key = _chart_week_key(int(recommendation["year"]), int(recommendation["week"]))
+    if key in written_weeks:
+      print(f"[Checkpoint] Recommendations {key} already written; skipping DB write.")
+      continue
+
+    created = await write_recommendation_checkpoint_rows(recommendation, tag_names)
+    if key not in written_weeks:
+      written_weeks.append(key)
+    save_checkpoint("recommendations", checkpoint)
+    print(f"Successfully added recommendations {key} ({created} new row(s))")
+
 prisma = Prisma()
 shazam = Shazam(
   http_client=HTTPClient(
@@ -1569,42 +2412,53 @@ tag_list = ["Weihnachten", "Halloween", "Ostern", "Hochzeit", "Silvester", "Vale
 season_list = ["11-12", "10", "4", "5-6", "12-1", "2", "2-3", "9-10"]
 
 async def main():
+  """Run the import workflow and always clean up external clients/DB handles."""
 
   args = parse_args()
 
   await prisma.connect()
 
-  """ 
-  await prisma.chart.delete_many()
-  await prisma.recommendation.delete_many()
-  await prisma.dancesong.delete_many()
-  await prisma.songtag.delete_many()
-  await prisma.song.delete_many()
-  await prisma.tag.delete_many()
-  await prisma.dance.delete_many()
-  await prisma.artist.delete_many()
+  try:
+    """ 
+    await prisma.chart.delete_many()
+    await prisma.recommendation.delete_many()
+    await prisma.dancesong.delete_many()
+    await prisma.songtag.delete_many()
+    await prisma.song.delete_many()
+    await prisma.tag.delete_many()
+    await prisma.dance.delete_many()
+    await prisma.artist.delete_many()
 
-  await prisma.query_raw("SET FOREIGN_KEY_CHECKS = 0;")
-  await prisma.query_raw("TRUNCATE TABLE artists;")
-  await prisma.query_raw("TRUNCATE TABLE songs;")
-  await prisma.query_raw("TRUNCATE TABLE tags;")
-  await prisma.query_raw("TRUNCATE TABLE dances;")
-  await prisma.query_raw("TRUNCATE TABLE dancesongs;")
-  await prisma.query_raw("TRUNCATE TABLE songtags;")
-  await prisma.query_raw("TRUNCATE TABLE charts;")
-  await prisma.query_raw("TRUNCATE TABLE recommendations;")
-  await prisma.query_raw("SET FOREIGN_KEY_CHECKS = 1;") 
-  
-  await get_tags()
-  await get_dances()
-  """
-  
-  await get_songs(args.last_artist)
+    await prisma.query_raw("SET FOREIGN_KEY_CHECKS = 0;")
+    await prisma.query_raw("TRUNCATE TABLE artists;")
+    await prisma.query_raw("TRUNCATE TABLE songs;")
+    await prisma.query_raw("TRUNCATE TABLE tags;")
+    await prisma.query_raw("TRUNCATE TABLE dances;")
+    await prisma.query_raw("TRUNCATE TABLE dancesongs;")
+    await prisma.query_raw("TRUNCATE TABLE songtags;")
+    await prisma.query_raw("TRUNCATE TABLE charts;")
+    await prisma.query_raw("TRUNCATE TABLE recommendations;")
+    await prisma.query_raw("SET FOREIGN_KEY_CHECKS = 1;") 
+    
+    await get_tags()
+    await get_dances()
+    """
+    
+    songs_complete = await get_songs(
+      args.last_artist,
+      auto_resume=not args.no_auto_resume,
+      only_artists=set(args.only_artists or []) or None,
+      skip_existing=bool(args.skip_existing),
+    )
+    if not songs_complete:
+      print("Skipping charts and recommendations because artist/song scraping did not complete.")
+      return
 
-  await get_charts()
-  await get_recs()
-  
-  await prisma.disconnect()
+    await get_charts()
+    await get_recs()
+  finally:
+    close_tanzmusik_client()
+    await prisma.disconnect()
 
 if __name__ == '__main__':
   asyncio.run(main())

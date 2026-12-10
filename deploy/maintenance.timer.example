@@ -1,0 +1,9 @@
+[Unit]
+Description=Optional bounded metadata maintenance (owner systemd, disabled by default)
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00 Europe/Berlin
+Persistent=true
+RandomizedDelaySec=10min
+Unit=dancemusic-maintenance.service
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+# API/jobs contain no desktop audio, scraping, Spotify or LLM dependencies.
+prisma==0.15.0
+fastapi==0.129.0
+pydantic==2.12.5
+uvicorn==0.40.0
+httpx==0.28.1
+argon2-cffi==25.1.0
+python-dotenv==1.2.1
+tzdata==2025.3
+PyJWT[crypto]==2.10.1

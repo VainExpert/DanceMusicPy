@@ -4,7 +4,7 @@ generator client {
 
 datasource db {
   provider = "mysql"
-  url      = "mysql://webdev:Wd24PDB!@localhost:3306/dancemusic"
+  url      = env("DATABASE_URL")
 }
 
 model Keys {
@@ -23,6 +23,12 @@ model User {
   recommend      Boolean @default(true)
   recordDuration Int     @default(8)
   language       String  @default("de")
+  selectedDances String  @default("[]") @db.VarChar(4096)
+  selectedGenres String  @default("[]") @db.VarChar(4096)
+  profileRevision Int    @default(0)
+  profileDirty   Boolean @default(true)
+  account        Account?
+  interactions   SongInteraction[]
 
   logEntries      LogEntry[]
   danceScores     DanceScore[]
@@ -36,10 +42,12 @@ model User {
 model Artist {
   id   Int    @id @default(autoincrement())
   name String
+  lookupKey String? @db.VarChar(191)
 
   songs Song[]
 
   @@map("artists")
+  @@index([lookupKey])
 }
 
 model Song {
@@ -57,6 +65,10 @@ model Song {
   youtubeUrl    String    @db.Text
   shazam        Boolean   @default(true)
   genre         String?
+  album         String?
+  releasePrecision String? @db.VarChar(8)
+  lookupKey     String? @db.VarChar(191)
+  interactions  SongInteraction[]
 
   danceSongs      DanceSong[]
   logEntries      LogEntry[]
@@ -66,6 +78,7 @@ model Song {
   feedbacks       SongFeedback[]
 
   @@map("songs")
+  @@index([lookupKey, artistId])
 }
 
 model Dance {
@@ -95,6 +108,7 @@ model DanceSong {
   rating    Int
 
   @@map("dancesongs")
+  @@unique([songId, danceName])
 }
 
 model DanceScore {
@@ -190,6 +204,7 @@ model Chart {
   previous  Int?
 
   @@map("charts")
+  @@index([year, month, placement])
 }
 
 model Recommendation {
@@ -204,6 +219,105 @@ model Recommendation {
   song      Song    @relation(fields: [songId], references: [id])
   username  String? @map("username")
   user      User?   @relation(fields: [username], references: [username])
+  scopeKey  String  @default("global") @db.VarChar(64)
+  categoryKey String @default("legacy") @db.VarChar(255)
+  position  Int @default(0)
 
   @@map("recommendations")
+  @@unique([year, week, scopeKey, categoryKey, songId])
+}
+
+model Account {
+  userId Int @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email String @unique
+  passwordHash String @db.VarChar(255)
+  verified Boolean @default(false)
+  createdAt DateTime @default(now())
+  termsVersion String? @db.VarChar(32)
+  termsAcceptedAt DateTime?
+  privacyNoticeVersion String? @db.VarChar(32)
+  sessions Session[]
+  tokens AccountToken[]
+  @@map("accounts")
+}
+
+model Session {
+  id String @id @db.VarChar(36)
+  userId Int
+  account Account @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  accessHash String @unique @db.VarChar(64)
+  accessExpiresAt DateTime
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  refreshTokens RefreshToken[]
+  @@index([userId])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  hash String @id @db.VarChar(64)
+  sessionId String @db.VarChar(36)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt DateTime?
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model AccountToken {
+  hash String @id @db.VarChar(64)
+  userId Int
+  account Account @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  purpose String @db.VarChar(16)
+  expiresAt DateTime
+  usedAt DateTime?
+  @@index([userId, purpose])
+  @@map("account_tokens")
+}
+
+model SongInteraction {
+  id Int @id @default(autoincrement())
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  songId Int
+  song Song @relation(fields: [songId], references: [id])
+  type String @db.VarChar(24)
+  occurredAt DateTime
+  clientEventId String @db.VarChar(36)
+  source String @db.VarChar(64)
+  @@unique([userId, clientEventId])
+  @@index([userId, occurredAt])
+  @@index([songId, occurredAt])
+  @@map("song_interactions")
+}
+
+model Generation {
+  id Int @id @default(autoincrement())
+  kind String @db.VarChar(16)
+  period String @db.VarChar(16)
+  scopeKey String @db.VarChar(64)
+  generatedAt DateTime
+  algorithmVersion String @db.VarChar(64)
+  sourceCutoff DateTime
+  profileRevision Int?
+  @@unique([kind, period, scopeKey])
+  @@map("generations")
+}
+
+model JobRun {
+  id String @id @db.VarChar(36)
+  job String @db.VarChar(64)
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  status String @db.VarChar(16)
+  message String? @db.VarChar(255)
+  @@index([job, startedAt])
+  @@map("job_runs")
+}
+
+model JobLock {
+  name String @id @db.VarChar(191)
+  @@map("job_locks")
 }

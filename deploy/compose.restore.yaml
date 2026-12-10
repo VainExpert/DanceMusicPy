@@ -1,0 +1,4 @@
+services:
+  mysql:
+    volumes:
+      - ./secrets/target.cnf:/run/secrets/target.cnf:ro
