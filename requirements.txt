@@ -1,10 +1,7 @@
-bs4
-requests
 httpx
 shazamio
 asyncio
 prisma
-spotipy
 fastapi
 pydantic
 logging

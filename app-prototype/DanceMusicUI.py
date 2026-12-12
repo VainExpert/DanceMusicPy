@@ -2,6 +2,7 @@
 """Tkinter prototype for identifying a song and showing matching dances."""
 
 from tkinter import *
+import os
 import time
 
 import asyncio
@@ -10,7 +11,6 @@ from shazamio import Shazam
 import sounddevice as sd
 import soundfile as sf
 
-from bs4 import BeautifulSoup
 import httpx
 
 from helpers.MusicBG import *
@@ -20,34 +20,8 @@ samplerate = 44100  # Hertz
 duration = 12  # seconds
 filename = 'recorded.wav'
 
-TANZMUSIK_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
-    "Accept-Encoding": "gzip, deflate",
-    "Upgrade-Insecure-Requests": "1",
-}
+API_URL = os.getenv("DANCEMUSIC_API_URL", "https://songs2dance2.vain-software.de").rstrip("/")
 
-def FetchTanzmusik(url, attempts=6):
-    """Fetch a Tanzmusik page with retries for transient network failures."""
-
-    last_error = None
-    for attempt in range(1, attempts + 1):
-        try:
-            return httpx.get(
-                url,
-                headers=TANZMUSIK_HEADERS,
-                timeout=httpx.Timeout(90.0, connect=30.0),
-                follow_redirects=True,
-                verify=False,
-                trust_env=False,
-            )
-        except (httpx.TimeoutException, httpx.TransportError) as e:
-            last_error = e
-            if attempt == attempts:
-                break
-            time.sleep(min(3 * attempt, 30))
-    raise RuntimeError(f"Tanzmusik request failed after {attempts} attempts: {url}") from last_error
 
 #Define Window
 window = Tk()
@@ -116,75 +90,20 @@ def ChangeInfoText(output, number):
         
 
 
-def ReformatData(information):
-    """Format title and artist strings back into display-friendly title case."""
-    
-    title = information[0].replace("-", " ").title()
-    artist = information[1].replace("-", " ").title()
-    
-    return title, artist
-    
-def FormatData(information):
-    """Convert artist/title input into Tanzmusik URL slug fragments."""
-    
-    title = information[0].replace(" ", "-").lower()
-    artist = information[1].replace(" ", "-").lower()
-    
-    return title, artist
-
-def FormatDances(dances, rating):
-    """Render dance names and ratings into a multiline result string."""
-
-    danceString = ""
-    for i in range(len(dances)):
-        danceString += dances[i]
-        danceString += " (" + rating[i] + ")"
-        danceString += " oder\n"
-        
-    danceString = danceString[:-6]
-    danceString += "\n"
-    
-    return danceString
-
+def FormatDances(dances):
+    """Render the catalog's dance names and ratings."""
+    return " oder\n".join(f"{dance['name']} ({dance['rating']}/10)" for dance in dances)
 
 
 def GetDances(artist, title):
-    """Look up the Tanzmusik song page and parse recommended dances."""
-
-    url = "https://www.tanzmusik-online.de/music/{}/title/{}".format(artist, title)
-
-    page = FetchTanzmusik(url)
-
-    if page.status_code == 200:
-        content = page.content
-
-    else:
-        return "Error1", "Webseite nicht erreichbar", [page.status_code]
-
-    WebDocument = BeautifulSoup(content, 'html.parser')
-
-    try:
-        title = WebDocument.find("meta", property="og:title").attrs['content'].rsplit('-', 2)[0]
-        descr = WebDocument.find("meta", property="og:description").attrs['content']
-    	
-        descr = descr.split(" / ")
-
-        counts = []
-        for div in WebDocument.find_all("span", {'class': "danceRating"}):
-            count = 0
-            for element in div:
-                if "star" in str(element):
-                    if "red" in str(element):
-                        count += 1
-        
-            tempcount = str(count) + "/5"
-            counts.append(tempcount)
-
-        return title, descr, counts
-        
-    except:
-        return "Error2", "Song nicht in Datenbank", []
-
+    """Read the song and its dances from the DanceMusic API."""
+    response = httpx.post(
+        f"{API_URL}/api/v1/songs/lookup",
+        json={"artist": artist, "title": title},
+        timeout=15.0,
+    )
+    response.raise_for_status()
+    return response.json()["song"]
 
 
 async def recordAudio():
@@ -224,27 +143,35 @@ async def RecordMain():
 
 
 def InputMain(information):
-    """Run the artist/title lookup and render the final dance suggestions."""
-
+    """Look up the identified song and display its dance suggestions."""
     ChangeInfoText("Analysiere", 3)
-    title, artist = FormatData(information)
-    song, dances, rating = GetDances(artist, title)
-
-    if song == "Error1":
-        ChangeInfoText("Datenbank nicht erreichbar!\n mit Status-Code: {}".format(rating[0]), 0)
+    title, artist = (value.strip() for value in information)
+    if not title or not artist:
+        ChangeInfoText("Bitte Titel und Interpret eingeben.", 0)
         return
-        
-    elif song == "Error2":
-        ChangeInfoText("Song nicht in Datenbank enthalten!", 0)
+    try:
+        song = GetDances(artist, title)
+    except httpx.HTTPStatusError as error:
+        messages = {
+            404: "Song nicht in Datenbank enthalten!",
+            409: "Mehrere passende Aufnahmen gefunden.",
+        }
+        ChangeInfoText(messages.get(error.response.status_code, "Datenbank nicht erreichbar!"), 0)
+        return
+    except httpx.RequestError:
+        ChangeInfoText("Datenbank nicht erreichbar!", 0)
         return
 
-    danceString = FormatDances(dances, rating)
-    title, artist = ReformatData(information)
-    
+    dances = FormatDances(song["dances"])
     BackGroundCanvas.itemconfigure(WelcomeText, text="Fertig")
+    if not dances:
+        ChangeInfoText("Keine Tanzempfehlungen für diesen Song.", 0)
+        return
     ChangeInfoText(" ", 0)
-    result = BackGroundCanvas.create_text(225, 200, font=('calibri', 15, 'bold'), justify='center', text="Zu {} von {}\n kann\n {} getanzt werden".format(title, artist, danceString))
-
+    BackGroundCanvas.create_text(
+        225, 200, font=('calibri', 15, 'bold'), justify='center',
+        text=f"Zu {song['title']} von {song['artist']['name']}\n kann\n {dances} getanzt werden",
+    )
 
 
 recordBtt = Button(window, text="Aufnahme starten", command=handleRecordBtt)
